@@ -1,3 +1,4 @@
+import {Badge} from "../ui";
 import {ExportCsv} from "../export-csv";
 import Link from "next/link";
 import {z} from "zod";
@@ -25,7 +26,7 @@ export default async function Roster({searchParams}:{searchParams:Promise<{day?:
  {params.message&&<p role="status">{params.message}</p>}
  <div className="tiles">{[["Expected",rows.filter(r=>r.status!=="Approved leave").length],["Late",rows.filter(r=>r.status==="Late").length],["Absent",rows.filter(r=>r.status==="Absent").length]].map(([label,n])=><div className="card tile" key={label}><div>{label}<strong>{n}</strong></div></div>)}</div>
  <section className="card"><form className="worklinks"><label>Roster date <input name="day" type="date" defaultValue={selected} required/></label><button className="btn">Show roster</button></form>
- {rows.length?<table><thead><tr>{["Employee","Scheduled start","Scheduled end","First punch","Status"].map(t=><th key={t}>{t}</th>)}</tr></thead><tbody>{rows.map(r=><tr key={String(r.id)}><td>{String(r.name)}</td><td>{localTime(r.start_at)}</td><td>{localTime(r.end_at)}</td><td>{localTime(r.arrived)}</td><td><strong>{String(r.status)}</strong></td></tr>)}</tbody></table>:<p>No shifts scheduled for this date.</p>}</section>
+ {rows.length?<table><thead><tr>{["Employee","Scheduled start","Scheduled end","First punch","Status"].map(t=><th key={t}>{t}</th>)}</tr></thead><tbody>{rows.map(r=><tr key={String(r.id)}><td>{String(r.name)}</td><td>{localTime(r.start_at)}</td><td>{localTime(r.end_at)}</td><td>{localTime(r.arrived)}</td><td><Badge>{String(r.status)}</Badge></td></tr>)}</tbody></table>:<p>No shifts scheduled for this date.</p>}</section>
  {u.role==="MANAGER"&&<form className="card" action={addDuty}><h2>Schedule a shift</h2><p>Save a draft, then open the daily plan to submit it to the hospital In-Charge.</p><div className="grid"><label className="field">Employee<select name="employee">{staff.map(s=><option key={String(s.id)} value={String(s.id)}>{String(s.name)}</option>)}</select></label>
  <label className="field">Start<input name="start" type="datetime-local" required/></label><label className="field">End<input name="end" type="datetime-local" required/></label><label className="field">Grace period (minutes)<input name="grace" type="number" min={0} max={120} defaultValue={0} required/></label></div><button className="btn">Save draft shift</button></form>}
  <p>Absence is recorded after a scheduled shift ends without an arrival or approved leave. <Link href="/corrections">Review missed punches</Link></p></main>

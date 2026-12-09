@@ -12,5 +12,5 @@ export function RecordDownload({title,name,fields}:{title:string;name:string;fie
   for(const [label,value] of fields){if(y>265){pdf.addPage();y=18;}write(label,10,true);write(value,11,false);y+=4;}
   pdf.save(name+".pdf");
  }
- return <button type="button" className="btn" onClick={download}><Download size={15}/> Download record PDF</button>
+ return <button type="button" className="btn small secondary" onClick={download}><Download size={15}/> Download record PDF</button>
 }

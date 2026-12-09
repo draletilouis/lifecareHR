@@ -1,3 +1,4 @@
+import {Badge} from "../ui";
 import Link from "next/link";
 import {ready,requireUser} from "../../server/hr";
 import {localTime,hrRole} from "../../server/duty";
@@ -23,7 +24,7 @@ export default async function Approvals({searchParams}:{searchParams:Promise<{me
  <small>{String(s.branch_name)} · {String(s.period)} roster</small><h2>{String(s.department)} · {String(s.status)}</h2>
  <p>{String(s.first)} through {String(s.last)} · Submitted by {String(s.sender)} · {localTime(s.submitted_at)}</p>
  <div style={{overflowX:"auto"}}><table><thead><tr><th>Employee</th><th>Start (Kampala)</th><th>End (Kampala)</th><th>Grace minutes</th></tr></thead><tbody>{lines.map(i=><tr key={String(i.duty)}><td>{String(i.name)}</td><td>{localTime(i.start_at)}</td><td>{localTime(i.end_at)}</td><td>{String(i.grace)}</td></tr>)}</tbody></table></div>
- {s.reviewed_at?<p><strong>{String(s.status)} by {String(s.reviewer)}</strong> · {localTime(s.reviewed_at)}<br/>{String(s.comments||"")}</p>:null}
+ {s.reviewed_at?<p><Badge>{String(s.status)}</Badge> <strong>by {String(s.reviewer)}</strong> · {localTime(s.reviewed_at)}<br/>{String(s.comments||"")}</p>:null}
  {s.status==="Returned"&&head&&<Link href={"/planner?day="+s.first+"&view="+s.period}>Revise department roster</Link>}
  {reviewer&&s.status==="Submitted"&&s.submitted_by!==u.id&&<form action={reviewRoster}><input name="submission" type="hidden" value={String(s.id)}/><label className="field">Review comments (required for return)<textarea name="comments" maxLength={1000}/></label><button className="btn" name="decision" value="Approved">Approve and publish</button><button className="btn" name="decision" value="Returned">Return for revision</button></form>}
  <RecordDownload title={String(s.department)+" roster · "+s.status} name={"roster-submission-"+s.id} fields={[["Period",s.first+" through "+s.last],["Submitted by",String(s.sender)],["Reviewed by",String(s.reviewer||"Pending")],["Comments",String(s.comments||"")],...lines.map(i=>[String(i.name),localTime(i.start_at)+" – "+localTime(i.end_at)])]}/>
