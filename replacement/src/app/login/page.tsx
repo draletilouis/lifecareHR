@@ -1,0 +1,3 @@
+import {signIn} from "../actions";
+export default async function Login({searchParams}:{searchParams:Promise<{error?:string}>}){const {error}=await searchParams;return <main className="wrap" style={{maxWidth:440}}><h1>Sign in</h1><p>Lifecare Hospital Arua</p><form action={signIn} className="card"><div className="field"><label>Email</label><input name="email" type="email" required/></div><div className="field"><label>Password</label><input name="password" type="password" required/></div>{error&&<p role="alert">Invalid email or password.</p>}<button className="btn">Sign in</button></form><a href="/recovery">Forgot your password?</a></main>}
+

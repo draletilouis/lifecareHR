@@ -1,0 +1,4 @@
+import {getToken} from "next-auth/jwt";import {NextResponse,type NextRequest} from "next/server";
+export default async function proxy(req:NextRequest){const p=req.nextUrl.pathname;const token=await getToken({req,secret:process.env.AUTH_SECRET});if(!token?.uid&&p!=="/login")return NextResponse.redirect(new URL("/login",req.url));if(token?.uid&&p==="/login")return NextResponse.redirect(new URL("/dashboard",req.url));if(token?.uid&&token.mustChangePassword&&p!=="/password")return NextResponse.redirect(new URL("/password",req.url));if(token?.uid&&(p.startsWith("/staff")||p.startsWith("/documents"))&&!["HR","SUPER_ADMIN"].includes(String(token.role)))return NextResponse.redirect(new URL("/dashboard",req.url));return NextResponse.next()}
+export const config={matcher:["/((?!api/auth|api/documents|_next/static|_next/image|favicon.ico).*)"]};
+

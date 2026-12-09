@@ -1,0 +1,1 @@
+{"name":"lifecare-hr-workspace","private":true,"scripts":{"dev":"npm --prefix replacement run dev","build":"npm --prefix replacement run build","start":"npm --prefix replacement run start","typecheck":"npm --prefix replacement run typecheck"}}

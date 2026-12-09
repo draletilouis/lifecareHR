@@ -1,0 +1,26 @@
+name: Verify Lifecare HR
+on: [push, pull_request]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test-only
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: replacement
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run migrate && npm run migrate
+        env:
+          DATABASE_URL: postgresql://postgres:test-only@localhost:5432/postgres
+      - run: node --test tests/documents.test.mjs tests/migrations.test.mjs
+      - run: npm run typecheck && npm run build

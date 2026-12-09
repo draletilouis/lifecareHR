@@ -1,0 +1,174 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url = env("DATABASE_URL")
+}
+enum Role {
+  SUPER_ADMIN
+  HR
+  MANAGER
+  STAFF
+}
+enum EmploymentStatus {
+  ACTIVE
+  ON_LEAVE
+  SUSPENDED
+  TERMINATED
+}
+enum EmploymentType {
+  PERMANENT
+  CONTRACT
+  CASUAL
+}
+enum LeaveType {
+  ANNUAL
+  SICK
+  MATERNITY
+  PATERNITY
+  UNPAID
+  COMPASSIONATE
+}
+enum LeaveStatus {
+  PENDING
+  MANAGER_APPROVED
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+enum DocumentType {
+  CONTRACT
+  POLICY
+  OTHER
+}
+model User {
+  id String @id @default(cuid())
+  email String @unique
+  passwordHash String
+  role Role @default(STAFF)
+  isActive Boolean @default(true)
+  mustChangePassword Boolean @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  staffProfile StaffProfile?
+  accounts Account[]
+  sessions Session[]
+}
+model StaffProfile {
+  id String @id @default(cuid())
+  userId String @unique
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  employeeId String @unique
+  firstName String
+  lastName String
+  phone String?
+  gender String?
+  dateOfBirth DateTime? @db.Date
+  nationalId String?
+  address String?
+  department String
+  jobTitle String
+  employmentType EmploymentType
+  startDate DateTime @db.Date
+  status EmploymentStatus @default(ACTIVE)
+  profilePhotoUrl String?
+  emergencyContact String?
+  bankDetails String?
+  documents Document[]
+  leaveRequests LeaveRequest[]
+  leaveBalances LeaveBalance[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([department, status])
+}
+model Document {
+  id String @id @default(cuid())
+  title String
+  documentType DocumentType
+  fileUrl String
+  fileName String
+  issueDate DateTime? @db.Date
+  expiryDate DateTime? @db.Date
+  notes String?
+  staffId String?
+  staff StaffProfile? @relation(fields: [staffId], references: [id])
+  uploadedById String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  reminders ReminderDelivery[]
+  @@index([expiryDate])
+}
+model ReminderDelivery {
+  id String @id @default(cuid())
+  documentId String
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  expiryKey String
+  days Int
+  recipient String
+  sentAt DateTime?
+  @@unique([documentId, expiryKey, days, recipient])
+}
+model LeaveBalance {
+  id String @id @default(cuid())
+  staffId String
+  staff StaffProfile @relation(fields: [staffId], references: [id])
+  leaveType LeaveType
+  balance Float @default(0)
+  year Int
+  @@unique([staffId, leaveType, year])
+}
+model LeaveRequest {
+  id String @id @default(cuid())
+  staffId String
+  staff StaffProfile @relation(fields: [staffId], references: [id])
+  leaveType LeaveType
+  startDate DateTime @db.Date
+  endDate DateTime @db.Date
+  totalDays Float
+  reason String?
+  status LeaveStatus @default(PENDING)
+  managerReviewedById String?
+  managerReviewedAt DateTime?
+  reviewedById String?
+  reviewedAt DateTime?
+  reviewNotes String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([staffId, status, startDate, endDate])
+}
+model Account {
+  id String @id @default(cuid())
+  userId String
+  type String
+  provider String
+  providerAccountId String
+  refresh_token String? @db.Text
+  access_token String? @db.Text
+  expires_at Int?
+  token_type String?
+  scope String?
+  id_token String? @db.Text
+  session_state String?
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([provider, providerAccountId])
+}
+model Session {
+  id String @id @default(cuid())
+  sessionToken String @unique
+  userId String
+  expires DateTime
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId])
+}
+model VerificationToken {
+  identifier String
+  token String @unique
+  expires DateTime
+  @@unique([identifier, token])
+}
+model RateLimit {
+  key String @id
+  count Int
+  expires DateTime
+}
