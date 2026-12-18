@@ -81,6 +81,36 @@ function ChangeLog({ table, row }: { table: TableDef; row: Row }) {
   );
 }
 
+function EmploymentHistory({ row }: { row: Row }) {
+  const s = useStyles();
+  const no = String(row.no ?? "");
+  const { data } = useList("employmentHistory", { filters: { employeeNo: no }, sort: "createdAt", dir: "desc", limit: 6 }, !!no);
+  const date = fieldOf(tables.employmentHistory, "effectiveDate");
+  return (
+    <div className={s.box}>
+      <Text className={s.title}>Employment history</Text>
+      {!data && <Text className={s.muted}>Loading…</Text>}
+      {data?.rows.length === 0 && <Text className={s.muted}>No history yet.</Text>}
+      {data?.rows.map((e) => (
+        <div key={e.id} className={s.entry}>
+          <div>
+            <b>{String(e.type)}</b>
+            {e.oldValue ? `: ${String(e.oldValue)} → ${String(e.newValue)}` : e.newValue ? `: ${String(e.newValue)}` : ""}
+          </div>
+          <div className={s.muted}>
+            {displayValue(date, e.effectiveDate)} · {String(e.userName)}
+          </div>
+        </div>
+      ))}
+      {data && data.total > 6 && (
+        <Link className={s.link} href={`/p/employment-history?${new URLSearchParams({ "f.employeeNo": no })}`}>
+          Show all {data.total} entries
+        </Link>
+      )}
+    </div>
+  );
+}
+
 /** The FactBox pane to the right of a list or card, showing facts about the current record. */
 export function FactBoxPane({
   table,
@@ -95,7 +125,7 @@ export function FactBoxPane({
 }) {
   const s = useStyles();
   const user = useUser();
-  const visible = kinds.filter((k) => k !== "changeLog" || accessTo(user.id, "changeLog"));
+  const visible = kinds.filter((k) => (k === "changeLog" ? accessTo(user.role, "changeLog") : k === "employmentHistory" ? accessTo(user.role, "employmentHistory") : true));
   return (
     <aside className={s.pane} aria-label="FactBox pane">
       <div className={s.paneHead}>
@@ -107,7 +137,13 @@ export function FactBoxPane({
       {!row && <Text className={s.muted}>Select a line to see its details.</Text>}
       {row &&
         visible.map((k) =>
-          k === "recordDetails" ? <RecordDetails key={k} table={table} row={row} /> : <ChangeLog key={k} table={table} row={row} />,
+          k === "recordDetails" ? (
+            <RecordDetails key={k} table={table} row={row} />
+          ) : k === "employmentHistory" ? (
+            <EmploymentHistory key={k} row={row} />
+          ) : (
+            <ChangeLog key={k} table={table} row={row} />
+          ),
         )}
     </aside>
   );

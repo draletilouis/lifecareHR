@@ -1,15 +1,16 @@
 "use client";
 import { createContext, useContext, useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   Avatar,
   Button,
   makeStyles,
   Menu,
+  MenuDivider,
   MenuGroup,
   MenuGroupHeader,
-  MenuItemRadio,
+  MenuItem,
   MenuList,
   MenuPopover,
   MenuTrigger,
@@ -17,14 +18,26 @@ import {
   tokens,
   Tooltip,
 } from "@fluentui/react-components";
-import { Search20Regular, Home20Regular } from "@fluentui/react-icons";
+import { Search20Regular, Home20Regular, Key20Regular, SignOut20Regular } from "@fluentui/react-icons";
 import { useQueryClient } from "@tanstack/react-query";
-import { pages, roles, type RoleDef, type RoleId } from "@/shared/meta";
-import { switchRole } from "@/lib/api";
+import { pages, roles, type RoleDef, type SessionUser } from "@/shared/meta";
+import { auth } from "@/lib/api";
 import { TellMe } from "./TellMe";
+import { ChangePasswordDialog } from "./PasswordDialogs";
 
-const UserContext = createContext<RoleDef>(roles.admin);
-export const useUser = () => useContext(UserContext);
+const UserContext = createContext<SessionUser | null>(null);
+
+/** The signed-in user. */
+export function useUser(): SessionUser {
+  const u = useContext(UserContext);
+  if (!u) throw new Error("useUser must be used inside AppShell");
+  return u;
+}
+
+/** The signed-in user's role: navigation, Role Center and actions. */
+export function useRole(): RoleDef {
+  return roles[useUser().role];
+}
 
 const useStyles = makeStyles({
   root: { display: "flex", flexDirection: "column", height: "100vh" },
@@ -70,13 +83,20 @@ const useStyles = makeStyles({
   main: { flexGrow: 1, overflow: "auto", minHeight: 0 },
 });
 
-export function AppShell({ roleId, children }: { roleId: RoleId; children: React.ReactNode }) {
+// A card page belongs to the section of its list page.
+function isInSection(active: string, navPage: string) {
+  if (active === navPage) return true;
+  const p = pages[active];
+  return p?.kind === "card" && p.listPage === navPage;
+}
+
+export function AppShell({ user, children }: { user: SessionUser; children: React.ReactNode }) {
   const s = useStyles();
-  const user = roles[roleId];
+  const role = roles[user.role];
   const pathname = usePathname();
-  const router = useRouter();
   const qc = useQueryClient();
   const [tellMeOpen, setTellMeOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -89,11 +109,10 @@ export function AppShell({ roleId, children }: { roleId: RoleId; children: React
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  async function changeRole(role: string) {
-    await switchRole(role);
+  async function signOut() {
+    await auth.signOut().catch(() => undefined);
     qc.clear();
-    router.push("/");
-    router.refresh();
+    window.location.href = "/signin";
   }
 
   const activePage = pathname.startsWith("/p/") ? pathname.split("/")[2] : "";
@@ -110,30 +129,26 @@ export function AppShell({ roleId, children }: { roleId: RoleId; children: React
           <Tooltip content="Tell me what you want to do (Alt+Q)" relationship="label">
             <Button appearance="subtle" className={s.headerButton} icon={<Search20Regular />} onClick={() => setTellMeOpen(true)} />
           </Tooltip>
-          <Menu
-            checkedValues={{ role: [user.id] }}
-            onCheckedValueChange={(_e, d) => d.checkedItems[0] && changeRole(d.checkedItems[0])}
-          >
+          <Menu>
             <MenuTrigger disableButtonEnhancement>
-              <Button appearance="subtle" className={s.headerButton} aria-label={`Signed in as ${user.userName}`}>
-                <Avatar name={user.userName} size={28} color="colorful" />
+              <Button appearance="subtle" className={s.headerButton} aria-label={`Signed in as ${user.fullName}`}>
+                <Avatar name={user.fullName} size={28} color="colorful" />
               </Button>
             </MenuTrigger>
             <MenuPopover>
               <MenuList>
                 <MenuGroup>
                   <MenuGroupHeader>
-                    {user.userName} · {user.caption}
+                    {user.fullName} · {role.caption}
                   </MenuGroupHeader>
                 </MenuGroup>
-                <MenuGroup>
-                  <MenuGroupHeader>Preview as role (until sign-in is built)</MenuGroupHeader>
-                  {Object.values(roles).map((r) => (
-                    <MenuItemRadio key={r.id} name="role" value={r.id}>
-                      {r.caption} — {r.userName}
-                    </MenuItemRadio>
-                  ))}
-                </MenuGroup>
+                <MenuDivider />
+                <MenuItem icon={<Key20Regular />} onClick={() => setPasswordOpen(true)}>
+                  Change password
+                </MenuItem>
+                <MenuItem icon={<SignOut20Regular />} onClick={signOut}>
+                  Sign out
+                </MenuItem>
               </MenuList>
             </MenuPopover>
           </Menu>
@@ -142,8 +157,8 @@ export function AppShell({ roleId, children }: { roleId: RoleId; children: React
           <Link href="/" className={mergeClasses(s.navLink, pathname === "/" && s.navActive)}>
             <Home20Regular /> Home
           </Link>
-          {user.nav.map((n) => (
-            <Link key={n.page} href={`/p/${n.page}`} className={mergeClasses(s.navLink, isInSection(activePage, n.page) && s.navActive)}>
+          {role.nav.map((n) => (
+            <Link key={n.caption} href={`/p/${n.page}`} className={mergeClasses(s.navLink, isInSection(activePage, n.page) && s.navActive)}>
               {n.caption}
             </Link>
           ))}
@@ -151,13 +166,7 @@ export function AppShell({ roleId, children }: { roleId: RoleId; children: React
         <main className={s.main}>{children}</main>
       </div>
       <TellMe open={tellMeOpen} onOpenChange={setTellMeOpen} />
+      <ChangePasswordDialog open={passwordOpen} onOpenChange={setPasswordOpen} />
     </UserContext.Provider>
   );
-}
-
-// A card page belongs to the section of its list page.
-function isInSection(active: string, navPage: string) {
-  if (active === navPage) return true;
-  const p = pages[active];
-  return p?.kind === "card" && p.listPage === navPage;
 }

@@ -33,7 +33,21 @@ import {
   CheckmarkCircle16Regular,
   ErrorCircle16Regular,
 } from "@fluentui/react-icons";
-import { accessTo, canWrite, fieldOf, isEditable, tables, type CardPageDef } from "@/shared/meta";
+import {
+  accessTo,
+  canDelete,
+  canInsert,
+  canWrite,
+  fieldOf,
+  fieldVisible,
+  fieldWritable,
+  isEditable,
+  isOwnRecord,
+  tables,
+  type CardPageDef,
+} from "@/shared/meta";
+import { SetPasswordDialog } from "./PasswordDialogs";
+import { Key20Regular } from "@fluentui/react-icons";
 import { displayValue } from "@/shared/validate";
 import { useDelete, useInsert, useModify, useRecord } from "@/lib/api";
 import { TOASTER_ID } from "@/app/providers";
@@ -69,8 +83,14 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
   const router = useRouter();
   const table = tables[page.table];
   const isNew = id === "new";
-  const writable = canWrite(user.id, table);
+  const mayInsert = canInsert(user.role, table);
+  const mayDelete = canDelete(user.role, table);
   const { data: row, error, isLoading } = useRecord(table.id, isNew ? undefined : id);
+  const own = isOwnRecord(user, table, row);
+  // The field whose value creates a new record: the key, or (for numbered tables) the first editable field.
+  const editableOrder = page.groups.flatMap((g) => g.fields).filter((n) => isEditable(table, fieldOf(table, n)));
+  const createField = isEditable(table, fieldOf(table, table.keyField)) ? table.keyField : editableOrder[0];
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const modify = useModify(table.id, id);
   const insert = useInsert(table.id);
   const del = useDelete(table.id);
@@ -88,14 +108,14 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.altKey && (e.key === "n" || e.key === "N") && writable) {
+      if (e.altKey && (e.key === "n" || e.key === "N") && mayInsert) {
         e.preventDefault();
         router.push(`/p/${page.id}/new`);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [router, page.id, writable]);
+  }, [router, page.id, mayInsert]);
 
   async function track<T>(p: Promise<T>) {
     pending.current++;
@@ -117,13 +137,12 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
       await track(modify.mutateAsync({ field, value }));
       return;
     }
-    // New record: it is created as soon as its key has a value, like Business Central.
+    // New record: it is created as soon as its key (or, for numbered tables, its first field) has a value, like Business Central.
     const values = { ...newValues, [field]: value };
     setNewValues(values);
-    if (field !== table.keyField || !value) return;
+    if (field !== createField || !value) return;
     const created = await track(insert.mutateAsync(values));
-    const order = page.groups.flatMap((g) => g.fields).filter((n) => isEditable(table, fieldOf(table, n)));
-    focusAfterCreate = order[order.indexOf(table.keyField) + 1];
+    focusAfterCreate = editableOrder[editableOrder.indexOf(createField) + 1];
     router.replace(`/p/${page.id}/${created.id}`);
   }
 
@@ -173,6 +192,10 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
   const key = record[table.keyField];
   const desc = table.descriptionField ? record[table.descriptionField] : undefined;
   const title = isNew && !key ? `New ${table.caption.toLowerCase()}` : [key, desc].filter(Boolean).map(String).join(" · ");
+  const visibleGroups = page.groups
+    .map((g) => ({ caption: g.caption, fields: g.fields.map((n) => fieldOf(table, n)).filter((f) => fieldVisible(user.role, table, f, own)) }))
+    .filter((g) => g.fields.length);
+  const anyWritable = visibleGroups.some((g) => g.fields.some((f) => fieldWritable(user.role, table, f, own)));
 
   return (
     <div className={s.root}>
@@ -214,15 +237,24 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
                   <ErrorCircle16Regular color={tokens.colorPaletteRedForeground1} /> Not saved
                 </>
               )}
-              {!writable && "Read only"}
+              {save === "idle" && !anyWritable && "Read only"}
             </span>
           </div>
           <ActionBar
             label={`${page.caption} actions`}
             groups={[
               [
-                { key: "new", caption: "New", icon: <Add20Regular />, onClick: () => router.push(`/p/${page.id}/new`), hidden: !writable || isNew, shortcut: "Alt+N" },
-                { key: "delete", caption: "Delete", icon: <Delete20Regular />, onClick: () => setConfirmDelete(true), hidden: !writable || isNew },
+                { key: "new", caption: "New", icon: <Add20Regular />, onClick: () => router.push(`/p/${page.id}/new`), hidden: !mayInsert || isNew, shortcut: "Alt+N" },
+                { key: "delete", caption: "Delete", icon: <Delete20Regular />, onClick: () => setConfirmDelete(true), hidden: !mayDelete || isNew },
+              ],
+              [
+                {
+                  key: "password",
+                  caption: "Set password",
+                  icon: <Key20Regular />,
+                  onClick: () => setPasswordOpen(true),
+                  hidden: isNew || table.id !== "users" || !canWrite(user.role, table),
+                },
               ],
               [
                 {
@@ -230,7 +262,7 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
                   caption: "Change log",
                   icon: <History20Regular />,
                   onClick: () => router.push(`/p/change-log?${new URLSearchParams({ "f.tableId": table.id, "f.recordId": id })}`),
-                  hidden: isNew || !accessTo(user.id, "changeLog"),
+                  hidden: isNew || !accessTo(user.role, "changeLog"),
                 },
                 { key: "factbox", caption: "Details", icon: <PanelRight20Regular />, onClick: () => setShowFactBox(true), hidden: isNew || showFactBox || !page.factboxes?.length },
               ],
@@ -241,13 +273,15 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
           {isNew && (
             <MessageBar intent="info" style={{ margin: "8px 0" }}>
               <MessageBarBody>
-                Enter the {fieldOf(table, table.keyField).caption.toLowerCase()} first. The {table.caption.toLowerCase()} is created as soon as it has one.
+                {createField === table.keyField
+                  ? `Enter the ${fieldOf(table, createField).caption.toLowerCase()} first. The ${table.caption.toLowerCase()} is created as soon as it has one.`
+                  : `Enter the ${fieldOf(table, createField).caption.toLowerCase()} first. The ${table.caption.toLowerCase()} is created, and gets its ${fieldOf(table, table.keyField).caption}, as soon as it has one.`}
               </MessageBarBody>
             </MessageBar>
           )}
           <Accordion multiple collapsible openItems={openTabs} onToggle={(_e, d) => setOpenTabs(d.openItems as string[])}>
-            {page.groups.map((g) => {
-              const fields = g.fields.map((n) => fieldOf(table, n));
+            {visibleGroups.map((g) => {
+              const fields = g.fields;
               const isOpen = openTabs.includes(g.caption);
               const preview = fields
                 .slice(0, 3)
@@ -264,16 +298,17 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
                   </AccordionHeader>
                   <AccordionPanel>
                     <div className={s.grid}>
-                      {fields.map((f, i) => {
-                        // A new record can only take values once its key exists, except the key itself.
-                        const editable = writable && isEditable(table, f) && (!isNew || f.name === table.keyField || !!key);
+                      {fields.map((f) => {
+                        // A new record takes only its creating field until it exists.
+                        const editable = fieldWritable(user.role, table, f, own) && (!isNew || f.name === createField);
                         return (
                           <FieldControl
                             key={`${id}-${f.name}`}
                             f={f}
                             value={record[f.name]}
                             editable={editable}
-                            autoFocus={isNew ? i === 0 && f.name === table.keyField : f.name === focusField}
+                            placeholder={isNew && f.name === table.keyField && table.noSeries ? "Assigned automatically" : undefined}
+                            autoFocus={isNew ? f.name === createField : f.name === focusField}
                             onSave={(v) => saveField(f.name, v)}
                           />
                         );
@@ -289,6 +324,9 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
       {!isNew && showFactBox && page.factboxes?.length ? (
         <FactBoxPane table={table} row={row} kinds={page.factboxes} onClose={() => setShowFactBox(false)} />
       ) : null}
+      {table.id === "users" && row && (
+        <SetPasswordDialog open={passwordOpen} onOpenChange={setPasswordOpen} userId={row.id} userLabel={String(row.email)} />
+      )}
       <Dialog open={confirmDelete} onOpenChange={(_e, d) => setConfirmDelete(d.open)}>
         <DialogSurface>
           <DialogBody>

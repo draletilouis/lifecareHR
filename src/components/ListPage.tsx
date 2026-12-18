@@ -43,7 +43,7 @@ import {
   ArrowDownload20Regular,
   Checkmark16Regular,
 } from "@fluentui/react-icons";
-import { canWrite, fieldOf, tables, type FieldDef, type ListPageDef } from "@/shared/meta";
+import { canDelete, canInsert, canWrite, fieldOf, fieldVisible, isOwnRecord, permissionFor, tables, type FieldDef, type ListPageDef } from "@/shared/meta";
 import { displayValue } from "@/shared/validate";
 import { fetchList, useDelete, useList, type Row } from "@/lib/api";
 import { TOASTER_ID } from "@/app/providers";
@@ -109,8 +109,13 @@ function useListState() {
 function FilterInput({ f, value, onCommit }: { f: FieldDef; value: string; onCommit: (v: string) => void }) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
-  if (f.type === "boolean" || f.type === "datetime") {
-    const opts = f.type === "boolean" ? [["", "All"], ["true", "Yes"], ["false", "No"]] : [["", "Any time"], ["today", "Today"]];
+  if (f.type === "boolean" || f.type === "datetime" || f.type === "option") {
+    const opts =
+      f.type === "boolean"
+        ? [["", "All"], ["true", "Yes"], ["false", "No"]]
+        : f.type === "option"
+          ? [["", "All"], ...(f.options ?? []).filter((o) => o.value).map((o) => [o.value, o.caption])]
+          : [["", "Any time"], ["today", "Today"]];
     const current = opts.find((o) => o[0] === value) ?? opts[0];
     return (
       <Field label={f.caption} size="small">
@@ -129,7 +134,7 @@ function FilterInput({ f, value, onCommit }: { f: FieldDef; value: string; onCom
       <Input
         size="small"
         value={draft}
-        placeholder={f.type === "integer" ? "Equals…" : "Contains…"}
+        placeholder={f.type === "integer" ? "Equals…" : f.type === "date" ? "YYYY-MM-DD" : "Contains…"}
         onChange={(_e, d) => setDraft(d.value)}
         onBlur={() => draft !== value && onCommit(draft)}
         onKeyDown={(e) => e.key === "Enter" && onCommit(draft)}
@@ -148,7 +153,8 @@ export function ListPage({ page }: { page: ListPageDef }) {
   const user = useUser();
   const router = useRouter();
   const table = tables[page.table];
-  const writable = canWrite(user.id, table);
+  const mayInsert = canInsert(user.role, table);
+  const mayDelete = canDelete(user.role, table);
   const { state, update } = useListState();
   const sort = state.sort || page.defaultSort?.field || table.keyField;
   const dir = state.sort ? state.dir : (page.defaultSort?.dir ?? "asc");
@@ -165,11 +171,12 @@ export function ListPage({ page }: { page: ListPageDef }) {
   const { dispatchToast } = useToastController(TOASTER_ID);
   const rowRefs = useRef(new Map<string, HTMLElement>());
   const gridRef = useRef<HTMLDivElement>(null);
-  const columns = page.columns.map((c) => fieldOf(table, c));
-  const filterable = table.fields.filter((f) => f.type !== "guid");
+  const columns = page.columns.map((c) => fieldOf(table, c)).filter((f) => fieldVisible(user.role, table, f));
+  const filterable = table.fields.filter((f) => f.type !== "guid" && fieldVisible(user.role, table, f));
 
   const selectedIndex = rows.findIndex((r) => r.id === selectedId);
   const selected = selectedIndex >= 0 ? rows[selectedIndex] : undefined;
+  const mayEdit = canWrite(user.role, table) || (!!permissionFor(user.role, table.id)?.selfEdit?.length && isOwnRecord(user, table, selected));
 
   useEffect(() => {
     if (rows.length && selectedIndex < 0) setSelectedId(rows[0].id);
@@ -191,8 +198,8 @@ export function ListPage({ page }: { page: ListPageDef }) {
     [cardHref, router],
   );
   const newRecord = useCallback(() => {
-    if (writable && page.cardPage) router.push(`/p/${page.cardPage}/new`);
-  }, [writable, page.cardPage, router]);
+    if (mayInsert && page.cardPage) router.push(`/p/${page.cardPage}/new`);
+  }, [mayInsert, page.cardPage, router]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -218,7 +225,7 @@ export function ListPage({ page }: { page: ListPageDef }) {
     else if (e.key === "Home") (e.preventDefault(), move(-rows.length));
     else if (e.key === "End") (e.preventDefault(), move(rows.length));
     else if (e.key === "Enter") (e.preventDefault(), open(selected));
-    else if (e.key === "Delete" && e.ctrlKey && writable && selected) (e.preventDefault(), setConfirmDelete(true));
+    else if (e.key === "Delete" && e.ctrlKey && mayDelete && selected) (e.preventDefault(), setConfirmDelete(true));
   }
 
   function toggleSort(field: string) {
@@ -302,17 +309,17 @@ export function ListPage({ page }: { page: ListPageDef }) {
             label={`${page.caption} actions`}
             groups={[
               [
-                { key: "new", caption: "New", icon: <Add20Regular />, onClick: newRecord, hidden: !writable || !page.cardPage, shortcut: "Alt+N" },
+                { key: "new", caption: "New", icon: <Add20Regular />, onClick: newRecord, hidden: !mayInsert || !page.cardPage, shortcut: "Alt+N" },
                 {
                   key: "open",
-                  caption: writable ? "Edit" : "View",
-                  icon: writable ? <Edit20Regular /> : <Eye20Regular />,
+                  caption: mayEdit ? "Edit" : "View",
+                  icon: mayEdit ? <Edit20Regular /> : <Eye20Regular />,
                   onClick: () => open(selected),
                   disabled: !selected,
                   hidden: !page.cardPage,
                   shortcut: "Enter",
                 },
-                { key: "delete", caption: "Delete", icon: <Delete20Regular />, onClick: () => setConfirmDelete(true), disabled: !selected, hidden: !writable, shortcut: "Ctrl+Delete" },
+                { key: "delete", caption: "Delete", icon: <Delete20Regular />, onClick: () => setConfirmDelete(true), disabled: !selected, hidden: !mayDelete, shortcut: "Ctrl+Delete" },
               ],
               [
                 { key: "refresh", caption: "Refresh", icon: <ArrowClockwise20Regular />, onClick: () => refetch() },
@@ -334,7 +341,8 @@ export function ListPage({ page }: { page: ListPageDef }) {
           >
             {activeFilters.map(([k, v]) => {
               const f = fieldOf(table, k);
-              const shown = f.type === "boolean" ? (v === "true" ? "Yes" : "No") : f.type === "datetime" && v === "today" ? "Today" : v;
+              const shown =
+                f.type === "boolean" ? (v === "true" ? "Yes" : "No") : f.type === "datetime" && v === "today" ? "Today" : displayValue(f, v);
               return (
                 <Tag key={k} value={k} dismissible dismissIcon={{ "aria-label": `Remove ${f.caption} filter` }} appearance="brand">
                   {f.caption}: {shown}

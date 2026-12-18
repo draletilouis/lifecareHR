@@ -1,4 +1,4 @@
-import { boolean, index, integer, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
+import { boolean, date, index, integer, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
 
 // Every table has a surrogate id plus a user-facing key (code / no.), like Business Central's SystemId + primary key.
 const audit = {
@@ -14,6 +14,84 @@ export const departments = pgTable("departments", {
   blocked: boolean("blocked").notNull().default(false),
   ...audit,
 });
+
+export const employees = pgTable(
+  "employees",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    no: varchar("no", { length: 20 }).notNull().unique(),
+    firstName: varchar("first_name", { length: 50 }).notNull().default(""),
+    middleName: varchar("middle_name", { length: 50 }).notNull().default(""),
+    lastName: varchar("last_name", { length: 50 }).notNull().default(""),
+    fullName: varchar("full_name", { length: 160 }).notNull().default(""),
+    jobTitle: varchar("job_title", { length: 100 }).notNull().default(""),
+    status: varchar("status", { length: 20 }).notNull().default("active"),
+    departmentCode: varchar("department_code", { length: 20 }).notNull().default(""),
+    managerNo: varchar("manager_no", { length: 20 }).notNull().default(""),
+    employmentDate: date("employment_date", { mode: "string" }),
+    terminationDate: date("termination_date", { mode: "string" }),
+    workEmail: varchar("work_email", { length: 120 }).notNull().default(""),
+    workPhone: varchar("work_phone", { length: 30 }).notNull().default(""),
+    personalPhone: varchar("personal_phone", { length: 30 }).notNull().default(""),
+    homeAddress: varchar("home_address", { length: 200 }).notNull().default(""),
+    emergencyContactName: varchar("emergency_contact_name", { length: 100 }).notNull().default(""),
+    emergencyContactPhone: varchar("emergency_contact_phone", { length: 30 }).notNull().default(""),
+    birthDate: date("birth_date", { mode: "string" }),
+    gender: varchar("gender", { length: 10 }).notNull().default(""),
+    nationalId: varchar("national_id", { length: 20 }).notNull().default(""),
+    bankName: varchar("bank_name", { length: 100 }).notNull().default(""),
+    bankAccountNo: varchar("bank_account_no", { length: 30 }).notNull().default(""),
+    ...audit,
+  },
+  (t) => [index("employees_department_idx").on(t.departmentCode), index("employees_full_name_idx").on(t.fullName)],
+);
+
+/** Dated, HR-meaningful history of an employee: hire, transfers, job and status changes. Never edited. */
+export const employmentHistory = pgTable(
+  "employment_history",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    employeeNo: varchar("employee_no", { length: 20 }).notNull(),
+    employeeName: varchar("employee_name", { length: 160 }).notNull().default(""),
+    effectiveDate: date("effective_date", { mode: "string" }).notNull(),
+    type: varchar("type", { length: 30 }).notNull(),
+    oldValue: text("old_value").notNull().default(""),
+    newValue: text("new_value").notNull().default(""),
+    userName: varchar("user_name", { length: 100 }).notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("employment_history_employee_idx").on(t.employeeNo)],
+);
+
+export const users = pgTable("users", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  email: varchar("email", { length: 120 }).notNull().unique(),
+  fullName: varchar("full_name", { length: 100 }).notNull().default(""),
+  role: varchar("role", { length: 10 }).notNull().default("staff"),
+  employeeNo: varchar("employee_no", { length: 20 }).notNull().default(""),
+  blocked: boolean("blocked").notNull().default(false),
+  passwordHash: text("password_hash").notNull().default(""),
+  failedAttempts: integer("failed_attempts").notNull().default(0),
+  lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  lastSignInAt: timestamp("last_sign_in_at", { withTimezone: true }),
+  ...audit,
+});
+
+/** Signed-in browsers. Only a hash of the session token is stored. */
+export const sessions = pgTable(
+  "sessions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tokenHash: varchar("token_hash", { length: 64 }).notNull().unique(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("sessions_user_idx").on(t.userId)],
+);
 
 export const noSeries = pgTable("no_series", {
   id: uuid("id").primaryKey().defaultRandom(),

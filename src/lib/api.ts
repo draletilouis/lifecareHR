@@ -16,6 +16,10 @@ export class ApiError extends Error {
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { ...init, headers: { "content-type": "application/json", ...init?.headers } });
   const body = await res.json().catch(() => ({}));
+  if (res.status === 401 && !url.startsWith("/api/auth/")) {
+    // The session ended (idle timeout, signed out elsewhere, role changed): go back to sign-in.
+    window.location.href = "/signin";
+  }
   if (!res.ok) throw new ApiError(body.error ?? res.statusText, res.status, body.field);
   return body as T;
 }
@@ -62,9 +66,9 @@ export function useRecord(table: string, id: string | undefined) {
   });
 }
 
-function invalidateTable(qc: ReturnType<typeof useQueryClient>, table: string) {
-  qc.invalidateQueries({ queryKey: ["list", table] });
-  qc.invalidateQueries({ queryKey: ["list", "changeLog"] });
+// A save can add rows elsewhere (change log, employment history), so every open list refreshes.
+function invalidateTable(qc: ReturnType<typeof useQueryClient>, _table: string) {
+  qc.invalidateQueries({ queryKey: ["list"] });
 }
 
 /** Saves one field. The card shows the new value at once and rolls back if the server refuses it. */
@@ -113,6 +117,12 @@ export function useDelete(table: string) {
   });
 }
 
-export function switchRole(role: string) {
-  return request<{ ok: true }>("/api/session", { method: "POST", body: JSON.stringify({ role }) });
-}
+export const auth = {
+  signIn: (email: string, password: string) =>
+    request<{ ok: true }>("/api/auth/signin", { method: "POST", body: JSON.stringify({ email, password }) }),
+  signOut: () => request<{ ok: true }>("/api/auth/signout", { method: "POST" }),
+  changePassword: (current: string, password: string) =>
+    request<{ ok: true }>("/api/auth/password", { method: "POST", body: JSON.stringify({ current, password }) }),
+  setUserPassword: (userId: string, password: string) =>
+    request<{ ok: true }>(`/api/users/${userId}/password`, { method: "POST", body: JSON.stringify({ password }) }),
+};

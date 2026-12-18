@@ -1,6 +1,6 @@
 import { handle } from "@/server/http";
 import { insertRecord, listRecords } from "@/server/records";
-import { currentUser } from "@/server/session";
+import { requireUser } from "@/server/session";
 
 export async function GET(req: Request, ctx: RouteContext<"/api/t/[table]">) {
   const { table } = await ctx.params;
@@ -8,7 +8,7 @@ export async function GET(req: Request, ctx: RouteContext<"/api/t/[table]">) {
   const filters: Record<string, string> = {};
   for (const [k, v] of sp) if (k.startsWith("f.")) filters[k.slice(2)] = v;
   return handle(async () =>
-    listRecords(await currentUser(), table, {
+    listRecords(await requireUser(), table, {
       q: sp.get("q") ?? undefined,
       sort: sp.get("sort") ?? undefined,
       dir: sp.get("dir") === "desc" ? "desc" : "asc",
@@ -22,5 +22,5 @@ export async function GET(req: Request, ctx: RouteContext<"/api/t/[table]">) {
 export async function POST(req: Request, ctx: RouteContext<"/api/t/[table]">) {
   const { table } = await ctx.params;
   const body = (await req.json().catch(() => ({}))) as { values?: Record<string, unknown> };
-  return handle(async () => insertRecord(await currentUser(), table, body.values ?? {}));
+  return handle(async () => insertRecord(await requireUser(), table, body.values ?? {}));
 }

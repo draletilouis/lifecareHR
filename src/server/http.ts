@@ -1,6 +1,6 @@
 import "server-only";
 import { NextResponse } from "next/server";
-import { UserError } from "./records";
+import { UserError } from "./errors";
 
 export async function handle<T>(fn: () => Promise<T>) {
   try {

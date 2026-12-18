@@ -4,7 +4,7 @@ import { makeStyles, Skeleton, SkeletonItem, Text, tokens } from "@fluentui/reac
 import { Add16Regular, ArrowRight16Regular } from "@fluentui/react-icons";
 import { pages, accessTo, tables, type CueDef } from "@/shared/meta";
 import { useList } from "@/lib/api";
-import { useUser } from "./AppShell";
+import { useRole, useUser } from "./AppShell";
 
 const useStyles = makeStyles({
   root: { padding: "24px 32px", maxWidth: "1200px" },
@@ -77,19 +77,20 @@ function Cue({ cue }: { cue: CueDef }) {
 export function RoleCenter() {
   const s = useStyles();
   const user = useUser();
-  const firstName = user.userName.split(" ")[0];
+  const role = useRole();
+  const firstName = user.fullName.split(" ")[0];
   return (
     <div className={s.root}>
       <Text as="h1" className={s.headline}>
         {greeting()}, {firstName}
       </Text>
       <Text className={s.sub}>
-        {user.caption} ·{" "}
+        {role.caption} ·{" "}
         {new Date().toLocaleDateString("en-GB", { timeZone: "Africa/Kampala", weekday: "long", day: "numeric", month: "long", year: "numeric" })}
       </Text>
-      {user.actions.length > 0 && (
+      {role.actions.length > 0 && (
         <div className={s.actions}>
-          {user.actions.map((a) => (
+          {role.actions.map((a) => (
             <Link key={a.caption} href={a.newRecord ? `/p/${a.page}/new` : `/p/${a.page}`} className={s.action}>
               {a.newRecord ? <Add16Regular /> : <ArrowRight16Regular />}
               {a.caption}
@@ -97,8 +98,8 @@ export function RoleCenter() {
           ))}
         </div>
       )}
-      {user.cues.map((g) => {
-        const visible = g.items.filter((c) => accessTo(user.id, tables[pages[c.page].table].id));
+      {role.cues.map((g) => {
+        const visible = g.items.filter((c) => accessTo(user.role, tables[pages[c.page].table].id));
         if (!visible.length) return null;
         return (
           <section key={g.group} className={s.group}>

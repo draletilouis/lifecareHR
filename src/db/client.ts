@@ -17,6 +17,7 @@ async function open(): Promise<Db> {
     const { drizzle } = await import("drizzle-orm/node-postgres");
     db = drizzle(new Pool({ connectionString: url }), { schema }) as unknown as Db;
     // Production databases are migrated by `npm run db:migrate` at release time, not here.
+    await seed(db, { sampleData: false });
   } else {
     const { PGlite } = await import("@electric-sql/pglite");
     const { drizzle } = await import("drizzle-orm/pglite");

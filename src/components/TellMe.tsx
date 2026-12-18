@@ -12,7 +12,7 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { Search20Regular, DocumentTable20Regular, Add20Regular } from "@fluentui/react-icons";
-import { accessTo, canWrite, pages, tables } from "@/shared/meta";
+import { accessTo, canInsert, pages, tables } from "@/shared/meta";
 import { useUser } from "./AppShell";
 
 const useStyles = makeStyles({
@@ -49,14 +49,14 @@ export function TellMe({ open, onOpenChange }: { open: boolean; onOpenChange: (o
     const out: Target[] = [];
     for (const p of Object.values(pages)) {
       const t = tables[p.table];
-      if (p.kind !== "list" || !accessTo(user.id, t.id)) continue;
+      if (p.kind !== "list" || !accessTo(user.role, t.id)) continue;
       out.push({ caption: p.caption, hint: "List", href: `/p/${p.id}`, kind: "page" });
-      if (p.cardPage && canWrite(user.id, t)) {
+      if (p.cardPage && canInsert(user.role, t)) {
         out.push({ caption: `New ${t.caption.toLowerCase()}`, hint: "Action", href: `/p/${p.cardPage}/new`, kind: "new" });
       }
     }
     return out;
-  }, [user.id]);
+  }, [user.role]);
 
   const results = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
