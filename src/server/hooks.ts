@@ -54,7 +54,6 @@ async function addHistory(ctx: HookCtx, row: Row, type: string, oldValue: string
 
 const employeeHooks: TableHooks = {
   async beforeInsert(ctx, values) {
-    values.no = await getNextNo(ctx.tx, "EMP");
     values.fullName = composeName(values);
     values.status ||= "active";
   },
@@ -179,7 +178,6 @@ const contractHooks: TableHooks = {
     return { expiry: expiryText(row) };
   },
   async beforeInsert(ctx, values) {
-    values.no = await getNextNo(ctx.tx, "CTR");
     values.status = "draft";
     values.partyType ||= "employee";
   },
@@ -290,7 +288,6 @@ const contractHooks: TableHooks = {
 
 const contractorHooks: TableHooks = {
   async beforeInsert(ctx, values) {
-    values.no = await getNextNo(ctx.tx, "CON");
     values.kind ||= "company";
   },
   async afterModify(ctx, old, row, field) {

@@ -49,6 +49,7 @@ import {
   fieldVisible,
   fieldWritable,
   isEditable,
+  isManualKey,
   isOwnRecord,
   tables,
   type CardPageDef,
@@ -117,6 +118,18 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
   const [openTabs, setOpenTabs] = useState<string[]>(page.groups.map((g) => g.caption));
   const { compact, showFactBox, setShowFactBox } = usePanes();
   const [issues, setIssues] = useState<Record<string, string>>({});
+  const [serverIssue, setServerIssue] = useState<{ field: string; message: string }>();
+  function showServerIssue(next?: { field: string; message: string }) {
+    setServerIssue(next);
+    const field = next?.field ?? serverIssue?.field;
+    if (!field) return;
+    setIssues((previous) => {
+      const copy = { ...previous };
+      if (next) copy[field] = next.message;
+      else delete copy[field];
+      return copy;
+    });
+  }
   const issueCount = Object.keys(issues).length;
   const incomplete = isNew && !insert.isSuccess && Object.values(newValues).some(Boolean);
   useCardGuard(issueCount > 0 || incomplete || save === "saving");
@@ -157,8 +170,20 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
     }
     const values = { ...newValues, [field]: value };
     setNewValues(values);
+    if (serverIssue?.field === field) showServerIssue(undefined);
     if (required.some((name) => !values[name]) || pending.current || insert.isSuccess) return;
-    const created = await track(insert.mutateAsync(values));
+    let created: Awaited<ReturnType<typeof insert.mutateAsync>>;
+    try {
+      created = await track(insert.mutateAsync(values));
+    } catch (e) {
+      // A problem with another field (e.g. a No. already in use) belongs under that field, not this one.
+      const target = (e as { field?: string }).field;
+      if (target && target !== field && page.groups.some((g) => g.fields.includes(target))) {
+        showServerIssue({ field: target, message: (e as Error).message });
+        return;
+      }
+      throw e;
+    }
     focusAfterCreate = editableOrder[editableOrder.indexOf(field) + 1];
     router.replace(`/p/${page.id}/${created.id}`);
   }
@@ -337,7 +362,7 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
               <MessageBarBody>
                 {table.id === "contracts"
                   ? "Choose Employee or Contractor to create a draft and assign a contract number."
-                  : `Enter ${required.map(name => fieldOf(table, name).caption.toLowerCase()).join(" and ")} to create this ${table.caption.toLowerCase()} automatically.`}
+                  : `Enter ${required.map(name => fieldOf(table, name).caption.toLowerCase()).join(" and ")} to create this ${table.caption.toLowerCase()} automatically.`}{table.noSeries ? ` To use your own ${fieldOf(table, table.keyField).caption}, type it first; leave it blank for the next number.` : ""}
               </MessageBarBody>
             </MessageBar>
           )}
@@ -370,7 +395,11 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
                     <div className={s.grid}>
                       {fields.map((f) => {
                         // A new record takes its required fields until it exists.
-                        const editable = fieldWritable(user.role, table, f, own, isNew ? undefined : row) && (!isNew || (required.includes(f.name) && !insert.isPending));
+                        // Its No. may be typed first (Manual Nos.) or left blank for the next number.
+                        const manualKey = isNew && mayInsert && isManualKey(table, f);
+                        const editable = manualKey
+                          ? !insert.isPending
+                          : fieldWritable(user.role, table, f, own, isNew ? undefined : row) && (!isNew || (required.includes(f.name) && !insert.isPending));
                         return (
                           <FieldControl
                             key={`${id}-${f.name}`}
@@ -378,7 +407,8 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
                             relation={relationFor(f, record)}
                             value={record[f.name]}
                             editable={editable}
-                            placeholder={isNew && f.name === table.keyField && table.noSeries ? "Assigned automatically" : undefined}
+                            placeholder={manualKey ? "Leave blank for the next number" : undefined}
+                            issue={serverIssue?.field === f.name ? serverIssue.message : undefined}
                             autoFocus={isNew ? f.name === createField : f.name === focusField}
                             onIssue={(message) => {
                               if (isNew && message && message !== "Editing") {

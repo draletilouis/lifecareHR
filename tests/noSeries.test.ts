@@ -6,7 +6,9 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import * as schema from "../src/db/schema.ts";
 import { seed } from "../src/db/seed.ts";
-import { formatNo, getNextNo } from "../src/server/noSeries.ts";
+import { assignNo, formatNo, getNextNo } from "../src/server/noSeries.ts";
+import { sql } from "drizzle-orm";
+import { fieldOf, isManualKey, tables } from "../src/shared/meta.ts";
 import type { Db } from "../src/db/client.ts";
 
 async function freshDb() {
@@ -44,4 +46,41 @@ test("yearly series restart in a new Kampala year", async () => {
 test("unknown series is a clear error", async () => {
   const db = await freshDb();
   await assert.rejects(getNextNo(db, "NOPE"), /No. Series NOPE does not exist/);
+});
+
+test("a blank No. takes the next number, skipping numbers already typed by hand", async () => {
+  const db = await freshDb();
+  const used = new Set(["EMP-0002"]);
+  const taken = async (no: string) => used.has(no);
+  assert.equal(await assignNo(db, "EMP", "", taken), "EMP-0001");
+  assert.equal(await assignNo(db, "EMP", "", taken), "EMP-0003");
+});
+
+test("a typed No. is kept when the series allows manual numbers", async () => {
+  const db = await freshDb();
+  assert.equal(await assignNo(db, "EMP", "LCH-117", async () => false), "LCH-117");
+  // Typing a number does not use up one from the series.
+  assert.equal(await getNextNo(db, "EMP"), "EMP-0001");
+});
+
+test("a typed No. is refused when the series does not allow manual numbers", async () => {
+  const db = await freshDb();
+  await db.execute(sql`update no_series set manual_nos = false where code = 'EMP'`);
+  await assert.rejects(assignNo(db, "EMP", "LCH-117", async () => false), /does not allow manual numbers/);
+  assert.equal(await assignNo(db, "EMP", "", async () => false), "EMP-0001");
+});
+
+test("every series allows manual numbers until an administrator turns it off", async () => {
+  const db = await freshDb();
+  const res = await db.execute<{ code: string; manual_nos: boolean }>(sql`select code, manual_nos from no_series`);
+  const rows = (res as unknown as { rows: Array<{ code: string; manual_nos: boolean }> }).rows;
+  assert.ok(rows.length > 0 && rows.every((r) => r.manual_nos));
+});
+
+test("only the No. of numbered tables can be typed on a new record", () => {
+  assert.equal(isManualKey(tables.employees, fieldOf(tables.employees, "no")), true);
+  assert.equal(isManualKey(tables.contractors, fieldOf(tables.contractors, "no")), true);
+  assert.equal(isManualKey(tables.contracts, fieldOf(tables.contracts, "no")), true);
+  assert.equal(isManualKey(tables.employees, fieldOf(tables.employees, "firstName")), false);
+  assert.equal(isManualKey(tables.departments, fieldOf(tables.departments, "code")), false);
 });

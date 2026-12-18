@@ -15,6 +15,7 @@ import {
   fieldVisible,
   fieldWritable,
   isEditable,
+  isManualKey,
   isOwnRecord,
   isUnlocked,
   permissionFor,
@@ -25,6 +26,7 @@ import {
 } from "@/shared/meta";
 import { kampalaToday, validateField, type FieldValue } from "@/shared/validate";
 import { UserError } from "./errors";
+import { assignNo } from "./noSeries";
 import { hooks, type HookCtx, type Row } from "./hooks";
 import { addDays } from "@/shared/contracts";
 
@@ -187,7 +189,7 @@ function isUniqueViolation(e: unknown): boolean {
 
 function duplicate(def: TableDef, key: unknown) {
   const kf = def.fields.find((f) => f.name === def.keyField)!;
-  return new UserError(`${def.caption} ${asText(key)} already exists. Choose another ${kf.caption}.`, 409, kf.name);
+  return new UserError(`${def.caption} ${asText(key)} already exists. Choose another ${kf.caption.replace(/\.$/, "")}.`, 409, kf.name);
 }
 
 /** A lookup must point at an existing, unblocked record, like a TableRelation in Business Central. */
@@ -203,15 +205,24 @@ async function checkRelation(tx: Db, f: FieldDef, value: FieldValue, row: Record
   }
 }
 
+/** The No. of a new numbered record, typed by the user or the next free number of its series. */
+async function numberRecord(tx: Db, def: TableDef, t: PgTable, typed: string): Promise<string> {
+  const key = column(t, def.keyField);
+  const taken = async (no: string) => (await tx.select({ key }).from(t).where(eq(key, no)).limit(1)).length > 0;
+  if (typed && (await taken(typed))) throw duplicate(def, typed);
+  const kf = def.fields.find((f) => f.name === def.keyField)!;
+  return assignNo(tx, def.noSeries!, typed, taken, kf);
+}
+
 export async function insertRecord(user: SessionUser, tableId: string, values: Record<string, unknown>) {
   const { def, t, h } = resolve(tableId);
   if (!canInsert(user.role, def)) throw new UserError(`You do not have permission to create ${def.caption.toLowerCase()} records.`, 403);
   const clean: Record<string, FieldValue> = {};
   for (const f of def.fields) {
-    if (!isEditable(def, f) || !column(t, f.name)) continue;
+    if (!(isEditable(def, f) || isManualKey(def, f)) || !column(t, f.name)) continue;
     const isKey = f.name === def.keyField;
     const given = values[f.name];
-    if (!isKey && !f.required && (given === undefined || given === "" || given === null)) continue;
+    if ((!isKey || def.noSeries) && !f.required && (given === undefined || given === "" || given === null)) continue;
     const r = validateField(f, given);
     if (r.error) throw new UserError(r.error, 400, f.name);
     clean[f.name] = r.value;
@@ -222,6 +233,7 @@ export async function insertRecord(user: SessionUser, tableId: string, values: R
       const tx = rawTx as unknown as Db;
       const ctx: HookCtx = { tx, user };
       for (const f of def.fields) await checkRelation(tx, f, clean[f.name] ?? null, clean);
+      if (def.noSeries) clean[def.keyField] = await numberRecord(tx, def, t, asText(clean[def.keyField]));
       await h.beforeInsert?.(ctx, clean);
       const [row] = (await tx.insert(t).values(clean).returning()) as Row[];
       await h.afterInsert?.(ctx, row);

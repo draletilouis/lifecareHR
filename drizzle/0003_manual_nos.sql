@@ -1,0 +1,1 @@
+ALTER TABLE "no_series" ADD COLUMN "manual_nos" boolean DEFAULT true NOT NULL;

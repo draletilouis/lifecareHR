@@ -168,6 +168,8 @@ export const noSeries = pgTable("no_series", {
   prefix: varchar("prefix", { length: 20 }).notNull().default(""),
   digits: integer("digits").notNull().default(4),
   yearly: boolean("yearly").notNull().default(false),
+  /** Users may type their own number on a new record instead of taking the next one (Business Central's Manual Nos.). */
+  manualNos: boolean("manual_nos").notNull().default(true),
   lastNoUsed: integer("last_no_used").notNull().default(0),
   lastYear: integer("last_year"),
   ...audit,

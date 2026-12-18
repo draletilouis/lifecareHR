@@ -109,6 +109,7 @@ export function FieldControl({
   editable,
   autoFocus,
   placeholder,
+  issue,
   onSave,
   onIssue,
 }: {
@@ -119,6 +120,8 @@ export function FieldControl({
   editable: boolean;
   autoFocus?: boolean;
   placeholder?: string;
+  /** A problem the server found with this field while saving another one, e.g. a No. already in use. */
+  issue?: string;
   onIssue?: (issue?: string) => void;
   onSave: (value: unknown) => Promise<void>;
 }) {
@@ -259,8 +262,8 @@ export function FieldControl({
       orientation="horizontal"
       label={{ children: f.caption, className: s.label }}
       required={editable && f.required && empty}
-      validationState={error ? "error" : "none"}
-      validationMessage={error}
+      validationState={error || issue ? "error" : "none"}
+      validationMessage={error ?? issue}
     >
       {control}
     </Field>
