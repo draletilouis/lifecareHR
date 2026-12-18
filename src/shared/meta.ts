@@ -556,6 +556,9 @@ export type RoleId = "admin" | "hr" | "head" | "staff";
 /** The signed-in user, as the browser sees it. */
 export interface SessionUser {
   id: string;
+  /** The organisation the user belongs to; every request runs inside it. */
+  tenantId: string;
+  tenantName: string;
   email: string;
   fullName: string;
   role: RoleId;

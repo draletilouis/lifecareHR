@@ -1,7 +1,6 @@
 "use client";
 import { useCallback, createContext, Suspense, useContext, useEffect, useState } from "react";
 import { LifecareMark } from "./LifecareMark";
-import { facilityName } from "@/shared/facility";
 import Link from "next/link";
 import {
   Avatar,
@@ -94,7 +93,7 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
         <header className="lc-header">
           <Link href="/" className="lc-brand">
             <LifecareMark />
-            <span>{facilityName}</span>
+            <span>{user.tenantName}</span>
           </Link>
           <button className="lc-search" type="button" aria-label="Search pages and actions" aria-keyshortcuts="Alt+Q" onClick={() => setTellMeOpen(true)}>
             <Search20Regular /><span>Search pages and actions</span><kbd>Alt + Q</kbd>

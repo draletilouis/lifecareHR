@@ -5,17 +5,22 @@ import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import * as schema from "../src/db/schema.ts";
-import { seed } from "../src/db/seed.ts";
+import { seedTenant } from "../src/db/seed.ts";
+import { APP_ROLE, ensureTenant } from "../src/db/tenancy.ts";
 import { assignNo, formatNo, getNextNo } from "../src/server/noSeries.ts";
 import { sql } from "drizzle-orm";
 import { fieldOf, isManualKey, tables } from "../src/shared/meta.ts";
 import type { Db } from "../src/db/client.ts";
 
+/** A new database whose one connection works as a single tenant, under row-level security like the app. */
 async function freshDb() {
-  const db = drizzle(new PGlite(), { schema });
-  await migrate(db, { migrationsFolder: path.join(import.meta.dirname, "..", "drizzle") });
-  await seed(db as unknown as Db, { sampleData: false });
-  return db as unknown as Db;
+  const db = drizzle(new PGlite(), { schema }) as unknown as Db;
+  await migrate(db as unknown as Parameters<typeof migrate>[0], { migrationsFolder: path.join(import.meta.dirname, "..", "drizzle") });
+  const tenant = await ensureTenant(db, { slug: "test", name: "Test" });
+  await db.execute(sql`select set_config('app.tenant_id', ${tenant.id}, false)`);
+  await db.execute(sql.raw(`set role ${APP_ROLE}`));
+  await seedTenant(db, {});
+  return db;
 }
 
 test("formats plain and yearly numbers", () => {
