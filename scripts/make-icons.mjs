@@ -24,8 +24,8 @@ writeFileSync("src/app/icon.svg", `<svg xmlns="http://www.w3.org/2000/svg" viewB
 const taskbar = tile(34 / 36, true);
 await Promise.all([
   png(tile(0.62), 180, "src/app/apple-icon.png"),
-  png(taskbar, 192, "public/icons/icon-192.png"),
-  png(taskbar, 512, "public/icons/icon-512.png"),
+  png(taskbar, 192, "public/icons/lefori-34-192.png"),
+  png(taskbar, 512, "public/icons/lefori-34-512.png"),
   // Android crops maskable icons to a circle, so the mark keeps inside the middle 80%.
   png(tile(0.5), 512, "public/icons/maskable-512.png"),
 ]);
