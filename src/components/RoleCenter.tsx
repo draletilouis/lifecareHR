@@ -1,13 +1,14 @@
 "use client";
 import Link from "next/link";
 import { makeStyles, Skeleton, SkeletonItem, Text, tokens } from "@fluentui/react-components";
-import { Add16Regular, ArrowRight16Regular } from "@fluentui/react-icons";
-import { pages, accessTo, tables, type CueDef } from "@/shared/meta";
+import { Alert16Regular, CalendarClock16Regular, Add16Regular, ArrowRight16Regular } from "@fluentui/react-icons";
+import { fieldOf, pages, accessTo, tables, type CueDef } from "@/shared/meta";
+import { displayValue } from "@/shared/validate";
 import { useList } from "@/lib/api";
 import { useRole, useUser } from "./AppShell";
 
 const useStyles = makeStyles({
-  root: { padding: "24px 32px", maxWidth: "1200px" },
+  root: { padding: "24px 32px", maxWidth: "1480px", margin: "0 auto", "@media (max-width: 600px)": { padding: "18px 14px" } },
   headline: { fontSize: tokens.fontSizeHero700, fontWeight: tokens.fontWeightSemibold, lineHeight: tokens.lineHeightHero700 },
   sub: { color: tokens.colorNeutralForeground3, marginTop: "4px", display: "block" },
   actions: { display: "flex", flexWrap: "wrap", gap: "20px", margin: "20px 0 8px" },
@@ -24,8 +25,8 @@ const useStyles = makeStyles({
   groupTitle: { fontSize: tokens.fontSizeBase400, fontWeight: tokens.fontWeightSemibold, marginBottom: "10px", display: "block" },
   tiles: { display: "flex", flexWrap: "wrap", gap: "12px" },
   tile: {
-    width: "160px",
-    height: "112px",
+    width: "min(176px, calc(50% - 6px))",
+    minHeight: "108px",
     padding: "12px 14px",
     display: "flex",
     flexDirection: "column",
@@ -40,7 +41,7 @@ const useStyles = makeStyles({
     ":hover": { transform: "translateY(-2px)", boxShadow: tokens.shadow8, backgroundColor: tokens.colorBrandBackgroundHover },
     ":focus-visible": { outline: `2px solid ${tokens.colorStrokeFocus2}`, outlineOffset: "2px" },
   },
-  tileCaption: { fontSize: tokens.fontSizeBase300, lineHeight: tokens.lineHeightBase300 },
+  tileCaption: { display: "flex", gap: "5px", alignItems: "center", fontSize: tokens.fontSizeBase300, lineHeight: tokens.lineHeightBase300 },
   tileValue: { fontSize: "32px", fontWeight: tokens.fontWeightSemibold, lineHeight: "36px" },
 });
 
@@ -59,11 +60,14 @@ export function cueHref(c: CueDef) {
 function Cue({ cue }: { cue: CueDef }) {
   const s = useStyles();
   const page = pages[cue.page];
-  const { data } = useList(page.table, { filters: cue.filters, limit: 0 });
+  const { data, error } = useList(page.table, { filters: cue.filters, limit: 0 });
   return (
-    <Link href={cueHref(cue)} className={s.tile}>
-      <span className={s.tileCaption}>{cue.caption}</span>
-      {data ? (
+    <Link href={cueHref(cue)} className={s.tile} data-deadline={cue.filters?.endDate}>
+      <span className={s.tileCaption}>
+        {cue.filters?.endDate === "past" ? <Alert16Regular /> : cue.filters?.endDate === "next30" ? <CalendarClock16Regular /> : null}
+        {cue.caption}
+      </span>
+      {error ? <span>Unavailable</span> : data ? (
         <span className={s.tileValue}>{data.total}</span>
       ) : (
         <Skeleton appearance="translucent" aria-label="Loading">
@@ -72,6 +76,45 @@ function Cue({ cue }: { cue: CueDef }) {
       )}
     </Link>
   );
+}
+
+function Deadlines({ overdue }: { overdue: boolean }) {
+  const endDate = overdue ? "past" : "next30";
+  const filters = { status: "active", endDate };
+  const { data, error } = useList("contracts", { filters, sort: "endDate", dir: "asc", limit: 3 });
+  const caption = overdue ? "Expired without renewal" : "Due in the next 30 days";
+  return <section>
+    <Link className="lc-group" href={cueHref({ page: "contracts", caption, filters })}>
+      <span data-deadline={endDate}>{caption}</span>
+      <span>{data?.total ?? "…"} →</span>
+    </Link>
+    {error && <p role="alert">Unable to load contracts.</p>}
+    {data?.total === 0 && <p>No contracts in this period.</p>}
+    {data?.rows.map(row => <Link className="lc-task" key={row.id} href={"/p/contract/" + row.id}>
+      <span><strong>{String(row.partyName || row.no)}</strong>
+        <small>{[row.departmentCode, row.no].filter(Boolean).join(" · ")}</small>
+      </span>
+      <time>{displayValue(fieldOf(tables.contracts, "endDate"), row.endDate)}</time>
+    </Link>)}
+  </section>;
+}
+
+function ProfileChecks() {
+  const filters = { profile: "incomplete" };
+  const { data, error } = useList("employees", { filters, limit: 2 });
+  return <section>
+    <Link className="lc-group" href={cueHref({ page: "employees", caption: "Incomplete profiles", filters })}>
+      Incomplete profiles <span>{data?.total ?? "…"} →</span>
+    </Link>
+    {error && <p role="alert">Unable to load employee profiles.</p>}
+    {!error && data?.total === 0 && <p>All profiles have names, departments, job titles and employment dates.</p>}
+    {data?.rows.map(row => <Link className="lc-task" key={row.id} href={"/p/employee/" + row.id}>
+      <span><strong>{String(row.fullName || row.no)}</strong>
+        <small>Missing {["firstName", "lastName", "jobTitle", "departmentCode", "employmentDate"]
+          .filter(k => !row[k]).map(k => fieldOf(tables.employees, k).caption.toLowerCase()).join(", ")}</small></span>
+      <span>Review →</span>
+    </Link>)}
+  </section>;
 }
 
 export function RoleCenter() {
@@ -98,6 +141,7 @@ export function RoleCenter() {
           ))}
         </div>
       )}
+      <div className="lc-dashboard"><div>
       {role.cues.map((g) => {
         const visible = g.items.filter((c) => accessTo(user.role, tables[pages[c.page].table].id));
         if (!visible.length) return null;
@@ -114,6 +158,14 @@ export function RoleCenter() {
           </section>
         );
       })}
+      </div>
+      <aside className="lc-attention">
+        <h2>Needs attention</h2>
+        <Deadlines overdue />
+        <Deadlines overdue={false} />
+        {(user.role === "admin" || user.role === "hr") && <ProfileChecks />}
+      </aside>
+      </div>
     </div>
   );
 }

@@ -111,6 +111,10 @@ function buildWhere(user: SessionUser, def: TableDef, t: PgTable, p: ListParams)
   const visible = def.fields.filter((f) => fieldVisible(user.role, def, f));
   const parts: (SQL | undefined)[] = [scopeWhere(user, def, t)];
   for (const [name, value] of Object.entries(p.filters)) {
+    if (def.id === "employees" && name === "profile" && value === "incomplete") {
+      parts.push(or(eq(employees.firstName, ""), eq(employees.lastName, ""), eq(employees.departmentCode, ""), eq(employees.jobTitle, ""), sql`${employees.employmentDate} is null`));
+      continue;
+    }
     const f = visible.find((x) => x.name === name);
     if (!f || value === "" || !column(t, name)) continue;
     const c = column(t, name);
@@ -205,10 +209,9 @@ export async function insertRecord(user: SessionUser, tableId: string, values: R
   const clean: Record<string, FieldValue> = {};
   for (const f of def.fields) {
     if (!isEditable(def, f) || !column(t, f.name)) continue;
-    // Like Business Central, only the key is needed to create a record; other mandatory fields are flagged on the card.
     const isKey = f.name === def.keyField;
     const given = values[f.name];
-    if (!isKey && (given === undefined || given === "" || given === null)) continue;
+    if (!isKey && !f.required && (given === undefined || given === "" || given === null)) continue;
     const r = validateField(f, given);
     if (r.error) throw new UserError(r.error, 400, f.name);
     clean[f.name] = r.value;

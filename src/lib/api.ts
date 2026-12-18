@@ -1,5 +1,5 @@
 "use client";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 export type Row = Record<string, unknown> & { id: string };
 
@@ -57,6 +57,16 @@ export function useList(table: string, p: ListQuery, enabled = true) {
   });
 }
 
+export function usePagedList(table: string, query: ListQuery) {
+  return useInfiniteQuery({
+    queryKey: ["list", table, "pages", query],
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => fetchList(table, { ...query, offset: pageParam }),
+    getNextPageParam: (last, _pages, offset) =>
+      last.rows.length && offset + last.rows.length < last.total ? offset + last.rows.length : undefined,
+  });
+}
+
 export function useRecord(table: string, id: string | undefined) {
   return useQuery({
     queryKey: ["record", table, id],
@@ -75,6 +85,7 @@ function invalidateTable(qc: ReturnType<typeof useQueryClient>, _table: string) 
 export function useModify(table: string, id: string) {
   const qc = useQueryClient();
   return useMutation({
+    scope: { id: `${table}/${id}` },
     mutationFn: (v: { field: string; value: unknown }) =>
       request<Row>(`/api/t/${table}/${id}`, { method: "PATCH", body: JSON.stringify(v) }),
     onMutate: async (v) => {
@@ -111,7 +122,8 @@ export function useDelete(table: string) {
   return useMutation({
     mutationFn: (id: string) => request<{ ok: true }>(`/api/t/${table}/${id}`, { method: "DELETE" }),
     onSuccess: (_r, id) => {
-      qc.removeQueries({ queryKey: ["record", table, id] });
+      // The card is still mounted until navigation completes. Removing an active query refetches the deleted row.
+      qc.invalidateQueries({ queryKey: ["record", table, id], refetchType: "none" });
       invalidateTable(qc, table);
     },
   });

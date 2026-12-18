@@ -15,6 +15,16 @@ Sign in with one of the local test accounts listed on the sign-in page (local sa
 
 For a real installation set `DATABASE_URL`, plus `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` (at least 10 characters) for the first administrator. Administrators create the other users and set their passwords from the Users page.
 
+## Hosting on Railway
+
+`railway.json` builds with `npm run build`, runs `npm run db:migrate` before each release, starts with `npm run start` and waits for `/api/ready` to answer before switching traffic. The service needs:
+
+- `DATABASE_URL`: the Railway PostgreSQL connection (a reference to the Postgres service's variable).
+- `STORAGE_DIR`: a folder on a Railway volume for attached files, for example the volume's mount path.
+- `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD`: the first administrator, created once while there are no users. Remove the password variable after the first sign-in.
+
+Without `DATABASE_URL` a production start refuses to serve, so the sample accounts can never appear on a real installation. `LIFECARE_DEMO=1` turns that guard off for a sample-data demo.
+
 On this Windows machine Application Control blocks Next.js's native compiler, so `scripts/next.mjs` switches to the WebAssembly compiler with webpack. Hosting on Linux uses the normal compiler.
 
 ## Checks

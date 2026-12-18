@@ -9,16 +9,28 @@ export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
 
 const migrationsFolder = path.join(process.cwd(), "drizzle");
 
+/**
+ * The embedded database with fictional sample data and published test passwords. Used in development, or in
+ * production only when LIFECARE_DEMO=1 is set on purpose, so a missing DATABASE_URL can never quietly
+ * serve sample accounts on a real installation.
+ */
+export function usesSampleDatabase() {
+  return !process.env.DATABASE_URL && (process.env.NODE_ENV !== "production" || process.env.LIFECARE_DEMO === "1");
+}
+
 async function open(): Promise<Db> {
   const url = process.env.DATABASE_URL;
   let db: Db;
   if (url) {
     const { Pool } = await import("pg");
     const { drizzle } = await import("drizzle-orm/node-postgres");
-    db = drizzle(new Pool({ connectionString: url }), { schema }) as unknown as Db;
+    db = drizzle(new Pool({ connectionString: url, max: Number(process.env.DATABASE_POOL_MAX) || 10 }), { schema }) as unknown as Db;
     // Production databases are migrated by `npm run db:migrate` at release time, not here.
     await seed(db, { sampleData: false });
   } else {
+    if (!usesSampleDatabase()) {
+      throw new Error("DATABASE_URL is not set. A production installation needs PostgreSQL (or LIFECARE_DEMO=1 for a sample-data demo).");
+    }
     const { PGlite } = await import("@electric-sql/pglite");
     const { drizzle } = await import("drizzle-orm/pglite");
     const { migrate } = await import("drizzle-orm/pglite/migrator");

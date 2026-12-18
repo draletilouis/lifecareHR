@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { usePanes } from "./usePanes";
+import { canLeaveCard, useCardGuard } from "./cardGuard";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -73,7 +75,7 @@ const useStyles = makeStyles({
   tabHead: { display: "flex", alignItems: "baseline", gap: "16px", width: "100%" },
   tabTitle: { fontWeight: tokens.fontWeightSemibold, fontSize: tokens.fontSizeBase400 },
   preview: { color: tokens.colorNeutralForeground3, fontSize: tokens.fontSizeBase200, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-  grid: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(380px, 1fr))", gap: "12px 40px", padding: "8px 0 16px" },
+  grid: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(380px, 100%), 1fr))", gap: "12px 40px", padding: "8px 0 16px" },
   center: { padding: "48px", textAlign: "center" },
 });
 
@@ -92,9 +94,10 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
   const mayDelete = canDelete(user.role, table);
   const { data: row, error, isLoading } = useRecord(table.id, isNew ? undefined : id);
   const own = isOwnRecord(user, table, row);
-  // The field whose value creates a new record: the key, or (for numbered tables) the first editable field.
+  // Collect all mandatory fields locally before assigning a number or writing history.
   const editableOrder = page.groups.flatMap((g) => g.fields).filter((n) => isEditable(table, fieldOf(table, n)));
-  const createField = isEditable(table, fieldOf(table, table.keyField)) ? table.keyField : editableOrder[0];
+  const required = editableOrder.filter((name) => fieldOf(table, name).required);
+  const createField = required[0];
   const [passwordOpen, setPasswordOpen] = useState(false);
   const modify = useModify(table.id, id);
   const insert = useInsert(table.id);
@@ -112,21 +115,25 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
   }, []);
   const [save, setSave] = useState<SaveState>("idle");
   const [openTabs, setOpenTabs] = useState<string[]>(page.groups.map((g) => g.caption));
-  const [showFactBox, setShowFactBox] = useState(true);
+  const { compact, showFactBox, setShowFactBox } = usePanes();
+  const [issues, setIssues] = useState<Record<string, string>>({});
+  const issueCount = Object.keys(issues).length;
+  const incomplete = isNew && !insert.isSuccess && Object.values(newValues).some(Boolean);
+  useCardGuard(issueCount > 0 || incomplete || save === "saving");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const { dispatchToast } = useToastController(TOASTER_ID);
   const pending = useRef(0);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.altKey && (e.key === "n" || e.key === "N") && mayInsert) {
+      if (e.altKey && (e.key === "n" || e.key === "N") && mayInsert && !isNew && canLeaveCard()) {
         e.preventDefault();
         router.push(`/p/${page.id}/new`);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [router, page.id, mayInsert]);
+  }, [router, page.id, mayInsert, isNew]);
 
   async function track<T>(p: Promise<T>) {
     pending.current++;
@@ -148,12 +155,11 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
       await track(modify.mutateAsync({ field, value }));
       return;
     }
-    // New record: it is created as soon as its key (or, for numbered tables, its first field) has a value, like Business Central.
     const values = { ...newValues, [field]: value };
     setNewValues(values);
-    if (field !== createField || !value) return;
+    if (required.some((name) => !values[name]) || pending.current || insert.isSuccess) return;
     const created = await track(insert.mutateAsync(values));
-    focusAfterCreate = editableOrder[editableOrder.indexOf(createField) + 1];
+    focusAfterCreate = editableOrder[editableOrder.indexOf(field) + 1];
     router.replace(`/p/${page.id}/${created.id}`);
   }
 
@@ -220,7 +226,7 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
   const record = isNew ? newValues : row!;
   const key = record[table.keyField];
   const desc = table.descriptionField ? record[table.descriptionField] : undefined;
-  const title = isNew && !key ? `New ${table.caption.toLowerCase()}` : [key, desc].filter(Boolean).map(String).join(" · ");
+  const title = isNew ? `New ${table.caption.toLowerCase()}` : [key, desc].filter(Boolean).map(String).join(" · ");
   const visibleGroups = page.groups
     .map((g) => ({ caption: g.caption, fields: g.fields.map((n) => fieldOf(table, n)).filter((f) => fieldVisible(user.role, table, f, own)) }))
     .filter((g) => g.fields.length);
@@ -240,12 +246,13 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
       setActionError(undefined);
       setActionOpen(a);
     },
+    disabled: issueCount > 0 || save === "saving",
     hidden: isNew || !canRunAction(user.role, table, a) || !actionAvailable(a, row),
   }));
 
   return (
-    <div className={s.root}>
-      <section className={s.content}>
+    <div className={`${s.root} lc-page`}>
+      <section className={s.content} inert={compact && showFactBox}>
         <div className={s.head}>
           <div className={s.crumb}>
             <Button
@@ -268,22 +275,24 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
               {title}
             </Text>
             <span className={s.status} aria-live="polite">
-              {save === "saving" && (
+              {issueCount ? <span className="lc-unsaved">{Object.values(issues).every(v => v === "Editing") ? "Editing…" : "Not saved · Check highlighted fields"}</span>
+                : incomplete && save === "idle" ? "Not created yet" : null}
+              {!issueCount && save === "saving" && (
                 <>
                   <Spinner size="extra-tiny" /> Saving…
                 </>
               )}
-              {save === "saved" && (
+              {!issueCount && !locked && save === "saved" && (
                 <>
                   <CheckmarkCircle16Regular /> Saved
                 </>
               )}
-              {save === "error" && (
+              {!issueCount && save === "error" && (
                 <>
                   <ErrorCircle16Regular color={tokens.colorPaletteRedForeground1} /> Not saved
                 </>
               )}
-              {save === "idle" && !anyWritable && (locked ? (
+              {(save === "idle" || locked) && !anyWritable && (locked ? (
                 <>
                   <LockClosed16Regular /> {displayValue(fieldOf(table, table.lock!.field), row?.[table.lock!.field])}, locked
                 </>
@@ -296,7 +305,7 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
             label={`${page.caption} actions`}
             groups={[
               [
-                { key: "new", caption: "New", icon: <Add20Regular />, onClick: () => router.push(`/p/${page.id}/new`), hidden: !mayInsert || isNew, shortcut: "Alt+N" },
+                { key: "new", caption: "New", icon: <Add20Regular />, onClick: () => canLeaveCard() && router.push(`/p/${page.id}/new`), hidden: !mayInsert || isNew, shortcut: "Alt+N" },
                 { key: "delete", caption: "Delete", icon: <Delete20Regular />, onClick: () => setConfirmDelete(true), hidden: !mayDelete || isNew || locked },
               ],
               processActions,
@@ -314,7 +323,7 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
                   key: "changes",
                   caption: "Change log",
                   icon: <History20Regular />,
-                  onClick: () => router.push(`/p/change-log?${new URLSearchParams({ "f.tableId": table.id, "f.recordId": id })}`),
+                  onClick: () => canLeaveCard() && router.push(`/p/change-log?${new URLSearchParams({ "f.tableId": table.id, "f.recordId": id })}`),
                   hidden: isNew || !accessTo(user.role, "changeLog"),
                 },
                 { key: "factbox", caption: "Details", icon: <PanelRight20Regular />, onClick: () => setShowFactBox(true), hidden: isNew || showFactBox || !page.factboxes?.length },
@@ -326,9 +335,9 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
           {isNew && (
             <MessageBar intent="info" style={{ margin: "8px 0" }}>
               <MessageBarBody>
-                {createField === table.keyField
-                  ? `Enter the ${fieldOf(table, createField).caption.toLowerCase()} first. The ${table.caption.toLowerCase()} is created as soon as it has one.`
-                  : `Enter the ${fieldOf(table, createField).caption.toLowerCase()} first. The ${table.caption.toLowerCase()} is created, and gets its ${fieldOf(table, table.keyField).caption}, as soon as it has one.`}
+                {table.id === "contracts"
+                  ? "Choose Employee or Contractor to create a draft and assign a contract number."
+                  : `Enter ${required.map(name => fieldOf(table, name).caption.toLowerCase()).join(" and ")} to create this ${table.caption.toLowerCase()} automatically.`}
               </MessageBarBody>
             </MessageBar>
           )}
@@ -360,8 +369,8 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
                   <AccordionPanel>
                     <div className={s.grid}>
                       {fields.map((f) => {
-                        // A new record takes only its creating field until it exists.
-                        const editable = fieldWritable(user.role, table, f, own, isNew ? undefined : row) && (!isNew || f.name === createField);
+                        // A new record takes its required fields until it exists.
+                        const editable = fieldWritable(user.role, table, f, own, isNew ? undefined : row) && (!isNew || (required.includes(f.name) && !insert.isPending));
                         return (
                           <FieldControl
                             key={`${id}-${f.name}`}
@@ -371,6 +380,17 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
                             editable={editable}
                             placeholder={isNew && f.name === table.keyField && table.noSeries ? "Assigned automatically" : undefined}
                             autoFocus={isNew ? f.name === createField : f.name === focusField}
+                            onIssue={(message) => {
+                              if (isNew && message && message !== "Editing") {
+                                setNewValues(previous => ({ ...previous, [f.name]: "" }));
+                              }
+                              setIssues(previous => {
+                                const next = { ...previous };
+                                if (message) next[f.name] = message;
+                                else delete next[f.name];
+                                return next;
+                              });
+                            }}
                             onSave={(v) => saveField(f.name, v)}
                           />
                         );

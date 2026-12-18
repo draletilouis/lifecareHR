@@ -6,7 +6,7 @@ import { displayValue, validateField } from "@/shared/validate";
 import { useList } from "@/lib/api";
 
 const useStyles = makeStyles({
-  field: { gridTemplateColumns: "170px 1fr", columnGap: "12px" },
+  field: { gridTemplateColumns: "minmax(100px, 34%) minmax(0, 1fr)", minWidth: 0, columnGap: "12px" },
   label: { color: tokens.colorNeutralForeground2 },
   input: { width: "100%", minWidth: 0 },
   optionHint: { color: tokens.colorNeutralForeground3, marginLeft: "8px" },
@@ -48,7 +48,7 @@ function LookupInput({
   const rows = (data?.rows ?? []).filter((r) => (!blocked || !r[blocked]) && r.status !== "terminated");
 
   if (!editable || !rel) {
-    return <Input className={className} value={draft} readOnly appearance="filled-darker" placeholder={editable && !rel ? "Choose what the contract is with first" : undefined} />;
+    return <Input className={className} value={draft} readOnly appearance="filled-darker" placeholder={editable && !rel ? "Choose Employee or Contractor first" : undefined} />;
   }
   return (
     <Combobox
@@ -59,7 +59,7 @@ function LookupInput({
       selectedOptions={draft ? [draft] : []}
       open={open}
       onOpenChange={(_e, d) => setOpen(d.open)}
-      placeholder={`Choose ${f.caption.toLowerCase()}`}
+      placeholder={f.name === "managerNo" ? "Choose a manager" : `Choose ${f.caption.toLowerCase()}`}
       onChange={(e) => {
         setTyped(e.target.value);
         setOpen(true);
@@ -110,6 +110,7 @@ export function FieldControl({
   autoFocus,
   placeholder,
   onSave,
+  onIssue,
 }: {
   f: FieldDef;
   /** For lookups: the table it points at, which may depend on another field of the record. */
@@ -118,11 +119,16 @@ export function FieldControl({
   editable: boolean;
   autoFocus?: boolean;
   placeholder?: string;
+  onIssue?: (issue?: string) => void;
   onSave: (value: unknown) => Promise<void>;
 }) {
   const s = useStyles();
   const [draft, setDraft] = useState<string | boolean>(toDraft(f, value));
-  const [error, setError] = useState<string | undefined>();
+  const [error, setLocalError] = useState<string>();
+  function setError(message?: string) {
+    setLocalError(message);
+    onIssue?.(message);
+  }
   const [focused, setFocused] = useState(false);
 
   // Take new values from the server unless the user is typing in this field.
@@ -131,6 +137,11 @@ export function FieldControl({
   }, [value, focused, error, f]);
 
   async function commit(next: string | boolean) {
+    // Tabbing past an untouched field must not make a blank card dirty.
+    if (next === toDraft(f, value)) {
+      setError(undefined);
+      return;
+    }
     const r = validateField(f, next);
     if (r.error) {
       setError(r.error);
@@ -197,7 +208,7 @@ export function FieldControl({
         type="date"
         value={draft as string}
         autoFocus={autoFocus}
-        onChange={(_e, d) => setDraft(d.value)}
+        onChange={(_e, d) => { setDraft(d.value); onIssue?.("Editing"); }}
         onFocus={() => setFocused(true)}
         onBlur={() => {
           setFocused(false);
@@ -223,7 +234,7 @@ export function FieldControl({
         onFocus={() => setFocused(true)}
         onChange={(_e, d) => {
           setDraft(d.value);
-          if (error) setError(undefined);
+          onIssue?.("Editing");
         }}
         onBlur={() => {
           setFocused(false);

@@ -1,5 +1,6 @@
 "use client";
 import { createContext, Suspense, useContext, useEffect, useState } from "react";
+import { LifecareMark } from "./LifecareMark";
 import Link from "next/link";
 import {
   Avatar,
@@ -39,7 +40,7 @@ export function useRole(): RoleDef {
 }
 
 const useStyles = makeStyles({
-  root: { display: "flex", flexDirection: "column", height: "100vh" },
+  root: { display: "flex", flexDirection: "column", height: "100dvh" },
   header: {
     display: "flex",
     alignItems: "center",
@@ -50,9 +51,9 @@ const useStyles = makeStyles({
     color: "#fff",
     flexShrink: 0,
   },
-  brand: { display: "flex", alignItems: "baseline", gap: "10px", color: "#fff", textDecorationLine: "none" },
+  brand: { display: "flex", alignItems: "center", whiteSpace: "nowrap", gap: "10px", color: "#fff", textDecorationLine: "none" },
   product: { fontWeight: tokens.fontWeightSemibold, fontSize: tokens.fontSizeBase400 },
-  company: { color: "#B9D9DC", fontSize: tokens.fontSizeBase200 },
+  company: { "@media (max-width: 540px)": { display: "none" }, color: "#B9D9DC", fontSize: tokens.fontSizeBase200 },
   spacer: { flexGrow: 1 },
   headerButton: { color: "#fff", ":hover": { color: "#fff", backgroundColor: "rgba(255,255,255,0.12)" } },
   main: { flexGrow: 1, overflow: "auto", minHeight: 0 },
@@ -87,6 +88,7 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
       <div className={s.root}>
         <header className={s.header}>
           <Link href="/" className={s.brand}>
+            <LifecareMark />
             <span className={s.product}>Lifecare HR</span>
             <span className={s.company}>Lifecare Hospital Arua</span>
           </Link>

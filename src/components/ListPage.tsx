@@ -1,5 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePanes } from "./usePanes";
+import { ListPreferences, usePreferences } from "./ListPreferences";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
@@ -33,6 +35,7 @@ import {
   Field,
 } from "@fluentui/react-components";
 import {
+  Settings20Regular,
   Add20Regular,
   ArrowClockwise20Regular,
   Delete20Regular,
@@ -43,9 +46,9 @@ import {
   ArrowDownload20Regular,
   Checkmark16Regular,
 } from "@fluentui/react-icons";
-import { canDelete, canInsert, canWrite, fieldOf, fieldVisible, isOwnRecord, permissionFor, tables, type FieldDef, type ListPageDef } from "@/shared/meta";
+import { isUnlocked, canDelete, canInsert, canWrite, fieldOf, fieldVisible, isOwnRecord, permissionFor, tables, type FieldDef, type ListPageDef } from "@/shared/meta";
 import { displayValue } from "@/shared/validate";
-import { fetchList, useDelete, useList, type Row } from "@/lib/api";
+import { fetchList, useDelete, usePagedList, type Row } from "@/lib/api";
 import { TOASTER_ID } from "@/app/providers";
 import { ActionBar } from "./ActionBar";
 import { FactBoxPane } from "./FactBoxes";
@@ -158,25 +161,35 @@ export function ListPage({ page }: { page: ListPageDef }) {
   const { state, update } = useListState();
   const sort = state.sort || page.defaultSort?.field || table.keyField;
   const dir = state.sort ? state.dir : (page.defaultSort?.dir ?? "asc");
-  const [limit, setLimit] = useState(PAGE_SIZE);
-  const query = { q: state.q, sort, dir, filters: state.filters, limit };
-  const { data, isFetching, error, refetch } = useList(table.id, query);
-  const rows = data?.rows ?? [];
+  const query = { q: state.q, sort, dir, filters: state.filters, limit: PAGE_SIZE };
+  const { data: result, isFetching, error, refetch, fetchNextPage, hasNextPage } = usePagedList(table.id, query);
+  const data = result?.pages[0];
+  const rows = useMemo(() => result?.pages.flatMap(p => p.rows) ?? [], [result]);
+  const [exporting, setExporting] = useState(false);
+  const [personalise, setPersonalise] = useState(false);
+  const settings = usePreferences(`lc:${user.id}:${user.role}:${page.id}`);
+  const { prefs } = settings;
+  const params = useSearchParams();
+  const [extraFilters, setExtraFilters] = useState<string[]>([]);
   const [selectedId, setSelectedId] = useState<string | undefined>();
   const [search, setSearch] = useState(state.q);
-  const [showFilters, setShowFilters] = useState(Object.keys(state.filters).length > 0);
-  const [showFactBox, setShowFactBox] = useState(true);
+  const [initialFilters] = useState(Object.keys(state.filters).length > 0);
+  const { compact, showFilters, showFactBox, setShowFilters, setShowFactBox } = usePanes(initialFilters);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const del = useDelete(table.id);
   const { dispatchToast } = useToastController(TOASTER_ID);
   const rowRefs = useRef(new Map<string, HTMLElement>());
   const gridRef = useRef<HTMLDivElement>(null);
-  const columns = page.columns.map((c) => fieldOf(table, c)).filter((f) => fieldVisible(user.role, table, f));
+  const available = page.columns.map((c) => fieldOf(table, c)).filter((f) => fieldVisible(user.role, table, f));
+  const columns = available.filter(c => c.name === table.keyField || !prefs.hidden.includes(c.name));
   const filterable = table.fields.filter((f) => f.type !== "guid" && !f.computed && fieldVisible(user.role, table, f));
 
+  const frequent = [table.keyField, table.descriptionField, "status", "departmentCode", "endDate", "blocked", ...page.columns.slice(0, 3)];
+  const shown = filterable.filter(f => frequent.includes(f.name) || state.filters[f.name] || extraFilters.includes(f.name));
   const selectedIndex = rows.findIndex((r) => r.id === selectedId);
   const selected = selectedIndex >= 0 ? rows[selectedIndex] : undefined;
-  const mayEdit = canWrite(user.role, table) || (!!permissionFor(user.role, table.id)?.selfEdit?.length && isOwnRecord(user, table, selected));
+  const unlocked = isUnlocked(table, selected);
+  const mayEdit = unlocked && (canWrite(user.role, table) || (!!permissionFor(user.role, table.id)?.selfEdit?.length && isOwnRecord(user, table, selected)));
 
   useEffect(() => {
     if (rows.length && selectedIndex < 0) setSelectedId(rows[0].id);
@@ -225,7 +238,7 @@ export function ListPage({ page }: { page: ListPageDef }) {
     else if (e.key === "Home") (e.preventDefault(), move(-rows.length));
     else if (e.key === "End") (e.preventDefault(), move(rows.length));
     else if (e.key === "Enter") (e.preventDefault(), open(selected));
-    else if (e.key === "Delete" && e.ctrlKey && mayDelete && selected) (e.preventDefault(), setConfirmDelete(true));
+    else if (e.key === "Delete" && e.ctrlKey && mayDelete && unlocked && selected) (e.preventDefault(), setConfirmDelete(true));
   }
 
   function toggleSort(field: string) {
@@ -234,19 +247,33 @@ export function ListPage({ page }: { page: ListPageDef }) {
   }
 
   async function exportCsv() {
-    const all = await fetchList(table.id, { ...query, limit: 500, offset: 0 });
-    const lines = [columns.map((c) => csvCell(c.caption)).join(",")];
-    for (const r of all.rows) lines.push(columns.map((c) => csvCell(displayValue(c, r[c.name]))).join(","));
-    const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `${page.caption}.csv`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    setExporting(true);
+    try {
+      const lines = [columns.map(c => csvCell(c.caption)).join(",")];
+      const seen = new Set<string>();
+      let total: number | undefined;
+      do {
+        const batch = await fetchList(table.id, { ...query, limit: 500, offset: seen.size });
+        total ??= batch.total;
+        if (total !== batch.total || (!batch.rows.length && seen.size < total)) throw new Error("List changed. Refresh and export again.");
+        for (const r of batch.rows) {
+          if (seen.has(r.id)) throw new Error("List changed. Refresh and export again.");
+          seen.add(r.id);
+          lines.push(columns.map(c => csvCell(displayValue(c, r[c.name]))).join(","));
+        }
+      } while (seen.size < total);
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+      link.download = page.caption + ".csv";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    } catch (e) {
+      dispatchToast(<Toast><ToastTitle>{(e as Error).message}</ToastTitle></Toast>, { intent: "error" });
+    } finally { setExporting(false); }
   }
 
   async function doDelete() {
-    if (!selected) return;
+    if (!selected || !isUnlocked(table, selected)) return;
     const next = rows[selectedIndex + 1] ?? rows[selectedIndex - 1];
     try {
       await del.mutateAsync(selected.id);
@@ -270,18 +297,30 @@ export function ListPage({ page }: { page: ListPageDef }) {
     }
   }
 
-  const activeFilters = Object.entries(state.filters).filter(([k]) => table.fields.some((f) => f.name === k));
+  const activeFilters = Object.entries(state.filters).filter(([k]) => (k === "profile" && table.id === "employees") || table.fields.some((f) => f.name === k));
 
   return (
-    <div className={s.root}>
+    <div className={`${s.root} lc-page`}>
+      {personalise && <ListPreferences fields={available} primary={table.keyField} settings={settings}
+        query={params.toString()} close={() => setPersonalise(false)}
+        apply={qs => {
+          setSearch(new URLSearchParams(qs).get("q") ?? "");
+          router.replace("/p/" + page.id + (qs ? "?" + qs : ""));
+          setPersonalise(false);
+        }} />}
       {showFilters && (
         <aside className={s.filterPane} aria-label="Filter pane">
           <Text weight="semibold" size={400}>
             Filter list by
           </Text>
-          {filterable.map((f) => (
+          {compact && <Button onClick={() => setShowFilters(false)}>Done</Button>}
+          {shown.map((f) => (
             <FilterInput key={f.name} f={f} value={state.filters[f.name] ?? ""} onCommit={(v) => update({ [`f.${f.name}`]: v })} />
           ))}
+          {shown.length < filterable.length && <select className="lc-add" aria-label="Add filter" value="" onChange={e => setExtraFilters([...extraFilters, e.target.value])}>
+            <option value="">+ Add filter</option>
+            {filterable.filter(f => !shown.includes(f)).map(f => <option key={f.name} value={f.name}>{f.caption}</option>)}
+          </select>}
           {activeFilters.length > 0 && (
             <Button size="small" onClick={() => update(Object.fromEntries(activeFilters.map(([k]) => [`f.${k}`, null])))}>
               Clear filters
@@ -289,7 +328,7 @@ export function ListPage({ page }: { page: ListPageDef }) {
           )}
         </aside>
       )}
-      <section className={s.content}>
+      <section className={s.content} inert={compact && (showFilters || showFactBox)}>
         <div className={s.head}>
           <div className={s.titleRow}>
             <Text as="h1" className={s.title}>
@@ -319,15 +358,16 @@ export function ListPage({ page }: { page: ListPageDef }) {
                   hidden: !page.cardPage,
                   shortcut: "Enter",
                 },
-                { key: "delete", caption: "Delete", icon: <Delete20Regular />, onClick: () => setConfirmDelete(true), disabled: !selected, hidden: !mayDelete, shortcut: "Ctrl+Delete" },
+                { key: "delete", caption: "Delete", icon: <Delete20Regular />, onClick: () => setConfirmDelete(true), disabled: !selected || !unlocked, hidden: !mayDelete, shortcut: "Ctrl+Delete" },
               ],
               [
                 { key: "refresh", caption: "Refresh", icon: <ArrowClockwise20Regular />, onClick: () => refetch() },
-                { key: "excel", caption: "Export to Excel", icon: <ArrowDownload20Regular />, onClick: exportCsv },
+                { key: "csv", caption: exporting ? "Exporting…" : "Export CSV", disabled: exporting, icon: <ArrowDownload20Regular />, onClick: exportCsv },
               ],
               [
-                { key: "filter", caption: showFilters ? "Hide filters" : "Filter", icon: <Filter20Regular />, onClick: () => setShowFilters((v) => !v) },
-                { key: "factbox", caption: "Details", icon: <PanelRight20Regular />, onClick: () => setShowFactBox((v) => !v), hidden: !page.factboxes?.length || showFactBox },
+                { key: "filter", caption: showFilters ? "Hide filters" : "Filter", icon: <Filter20Regular />, onClick: () => setShowFilters(!showFilters) },
+                { key: "views", caption: "Views", icon: <Settings20Regular />, onClick: () => setPersonalise(true) },
+                { key: "factbox", caption: "Details", icon: <PanelRight20Regular />, onClick: () => setShowFactBox(true), hidden: !page.factboxes?.length || showFactBox },
               ],
             ]}
           />
@@ -340,6 +380,7 @@ export function ListPage({ page }: { page: ListPageDef }) {
             aria-label="Active filters"
           >
             {activeFilters.map(([k, v]) => {
+              if (k === "profile") return <Tag key={k} value={k} dismissible appearance="brand">Incomplete profiles</Tag>;
               const f = fieldOf(table, k);
               const shown =
                 f.type === "boolean" ? (v === "true" ? "Yes" : "No") : f.type === "datetime" && v === "today" ? "Today" : f.type === "date" && v === "next30" ? "Next 30 days" : f.type === "date" && v === "past" ? "Before today" : displayValue(f, v);
@@ -355,14 +396,14 @@ export function ListPage({ page }: { page: ListPageDef }) {
           {error ? (
             <div className={s.empty}>{(error as Error).message}</div>
           ) : (
-            <Table size="small" aria-label={page.caption} style={{ minWidth: "600px" }}>
+            <Table size="small" aria-label={page.caption} style={{ minWidth: columns.reduce((w, c) => w + (prefs.widths[c.name] ?? c.width ?? 150), 0) }}>
               <TableHeader>
                 <TableRow>
                   {columns.map((c) => (
                     <TableHeaderCell
                       key={c.name}
                       className={s.headerCell}
-                      style={{ width: c.width }}
+                      style={{ width: prefs.widths[c.name] ?? c.width }}
                       sortDirection={sort === c.name ? (dir === "asc" ? "ascending" : "descending") : undefined}
                       onClick={c.computed ? undefined : () => toggleSort(c.name)}
                     >
@@ -390,7 +431,7 @@ export function ListPage({ page }: { page: ListPageDef }) {
                         const v = r[c.name];
                         const href = c.name === table.keyField ? cardHref(r) : undefined;
                         return (
-                          <TableCell key={c.name}>
+                          <TableCell key={c.name} style={{ overflowWrap: "anywhere" }}>
                             {href ? (
                               <Link href={href} className={s.keyLink} tabIndex={-1}>
                                 {displayValue(c, v)}
@@ -398,7 +439,7 @@ export function ListPage({ page }: { page: ListPageDef }) {
                             ) : c.type === "boolean" ? (
                               v ? <Checkmark16Regular aria-label="Yes" /> : null
                             ) : (
-                              displayValue(c, v)
+                              c.name === "status" ? <span className="lc-status" data-state={String(v)}>{displayValue(c, v)}</span> : displayValue(c, v)
                             )}
                           </TableCell>
                         );
@@ -417,8 +458,8 @@ export function ListPage({ page }: { page: ListPageDef }) {
               {rows.length === data.total ? `${data.total} lines` : `Showing ${rows.length} of ${data.total} lines`}
             </span>
           )}
-          {data && rows.length < data.total && (
-            <Button size="small" appearance="subtle" onClick={() => setLimit((l) => l + PAGE_SIZE)}>
+          {hasNextPage && (
+            <Button size="small" appearance="subtle" disabled={isFetching} onClick={() => fetchNextPage()}>
               Load more
             </Button>
           )}

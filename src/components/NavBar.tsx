@@ -1,4 +1,5 @@
 "use client";
+import { canLeaveCard } from "./cardGuard";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -216,7 +217,7 @@ export function NavBar({ role }: { role: RoleDef }) {
                           key={navHref(i)}
                           onClick={() => {
                             setLastArea(a.caption);
-                            router.push(navHref(i));
+                            canLeaveCard() && router.push(navHref(i));
                           }}
                         >
                           {i.caption}
@@ -292,7 +293,7 @@ export function NavBar({ role }: { role: RoleDef }) {
                   <MenuPopover>
                     <MenuList>
                       {list.map((i) => (
-                        <MenuItem key={navHref(i)} onClick={() => router.push(navHref(i))} aria-current={isCurrentLink(i) ? "page" : undefined}>
+                        <MenuItem key={navHref(i)} onClick={() => canLeaveCard() && router.push(navHref(i))} aria-current={isCurrentLink(i) ? "page" : undefined}>
                           {i.caption}
                         </MenuItem>
                       ))}

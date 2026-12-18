@@ -615,7 +615,7 @@ export const roles: Record<RoleId, RoleDef> = {
           { caption: "Departments", page: "departments" },
           { caption: "No. Series", page: "no-series" },
         ],
-        reports: [{ caption: "Change Log", page: "change-log" }],
+        reports: [{ caption: "All changes", page: "change-log" }],
       },
       {
         caption: "Contracts",
@@ -626,14 +626,14 @@ export const roles: Record<RoleId, RoleDef> = {
         reports: [
           { caption: "Expiring in 30 days", page: "contracts", query: { "f.status": "active", "f.endDate": "next30" } },
           { caption: "Expired, not renewed", page: "contracts", query: { "f.status": "active", "f.endDate": "past" } },
-          { caption: "Change Log", page: "change-log", query: { "f.tableId": "contracts" } },
+          { caption: "Contract changes", page: "change-log", query: { "f.tableId": "contracts" } },
         ],
       },
       {
         caption: "Administration",
         items: [{ caption: "Users", page: "users" }],
         setup: [{ caption: "No. Series", page: "no-series" }],
-        reports: [{ caption: "Change Log", page: "change-log" }],
+        reports: [{ caption: "All changes", page: "change-log" }],
       },
     ],
     cues: [
@@ -682,7 +682,7 @@ export const roles: Record<RoleId, RoleDef> = {
           { caption: "Departments", page: "departments" },
           { caption: "No. Series", page: "no-series" },
         ],
-        reports: [{ caption: "Change Log", page: "change-log" }],
+        reports: [{ caption: "All changes", page: "change-log" }],
       },
       {
         caption: "Contracts",
@@ -693,7 +693,7 @@ export const roles: Record<RoleId, RoleDef> = {
         reports: [
           { caption: "Expiring in 30 days", page: "contracts", query: { "f.status": "active", "f.endDate": "next30" } },
           { caption: "Expired, not renewed", page: "contracts", query: { "f.status": "active", "f.endDate": "past" } },
-          { caption: "Change Log", page: "change-log", query: { "f.tableId": "contracts" } },
+          { caption: "Contract changes", page: "change-log", query: { "f.tableId": "contracts" } },
         ],
       },
     ],

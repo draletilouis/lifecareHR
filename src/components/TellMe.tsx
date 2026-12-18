@@ -1,4 +1,5 @@
 "use client";
+import { canLeaveCard } from "./cardGuard";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -64,7 +65,7 @@ export function TellMe({ open, onOpenChange }: { open: boolean; onOpenChange: (o
   }, [q, targets]);
 
   function go(t: Target | undefined) {
-    if (!t) return;
+    if (!t || !canLeaveCard()) return;
     onOpenChange(false);
     setQ("");
     router.push(t.href);
