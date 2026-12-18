@@ -576,8 +576,8 @@ export interface NavItem {
 }
 
 /**
- * A work area in the top navigation. Its items are its daily pages (the first opens when the area is clicked);
- * setup and reports appear in the second row while you work in the area. An area with one item is a plain link.
+ * A work area groups daily pages and related actions. Shared Setup and Reports
+ * destinations also appear in the role's menu explorer.
  */
 export interface AreaDef {
   caption: string;

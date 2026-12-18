@@ -1,309 +1,122 @@
 "use client";
-import { canLeaveCard } from "./cardGuard";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
+import { Popover, PopoverSurface, PopoverTrigger } from "@fluentui/react-components";
 import {
-  Button,
-  makeStyles,
-  Menu,
-  MenuItem,
-  MenuList,
-  MenuPopover,
-  MenuTrigger,
-  mergeClasses,
-  Popover,
-  PopoverSurface,
-  PopoverTrigger,
-  Text,
-  tokens,
-  Tooltip,
-} from "@fluentui/react-components";
-import {
-  ChevronDown12Regular,
-  ChevronLeft16Regular,
-  ChevronRight16Regular,
-  Home20Regular,
-  Navigation20Regular,
+  Add16Regular, Apps20Regular, Building16Regular, ChevronDown16Regular,
+  Dismiss20Regular, DocumentText16Regular, History16Regular, Home20Regular,
+  People16Regular, PeopleTeam20Regular,
 } from "@fluentui/react-icons";
-import { navHref, pages, type AreaDef, type NavItem, type RoleDef } from "@/shared/meta";
+import { canInsert, navHref, pages, tables, type NavItem, type RoleDef } from "@/shared/meta";
+import "./navigation.css";
 
-const useStyles = makeStyles({
-  bar: {
-    display: "flex",
-    alignItems: "stretch",
-    height: "40px",
-    backgroundColor: tokens.colorNeutralBackground1,
-    borderBottom: `1px solid ${tokens.colorNeutralStroke2}`,
-    flexShrink: 0,
-    paddingLeft: "8px",
-  },
-  scroller: {
-    display: "flex",
-    alignItems: "stretch",
-    gap: "2px",
-    flexGrow: 1,
-    minWidth: 0,
-    overflowX: "auto",
-    scrollbarWidth: "none",
-    scrollBehavior: "smooth",
-    "::-webkit-scrollbar": { display: "none" },
-  },
-  arrow: { alignSelf: "center", minWidth: "28px", flexShrink: 0 },
-  divider: { width: "1px", backgroundColor: tokens.colorNeutralStroke2, margin: "8px 4px", flexShrink: 0 },
-  area: {
-    display: "flex",
-    alignItems: "stretch",
-    borderBottom: "2px solid transparent",
-    flexShrink: 0,
-  },
-  areaActive: { borderBottomColor: tokens.colorBrandStroke1 },
-  areaLink: {
-    display: "flex",
-    alignItems: "center",
-    gap: "6px",
-    padding: "0 6px 0 10px",
-    color: tokens.colorNeutralForeground2,
-    textDecorationLine: "none",
-    fontSize: tokens.fontSizeBase300,
-    whiteSpace: "nowrap",
-    ":hover": { color: tokens.colorNeutralForeground1, backgroundColor: tokens.colorNeutralBackground1Hover },
-  },
-  single: { paddingRight: "10px" },
-  areaLinkActive: { color: tokens.colorNeutralForeground1, fontWeight: tokens.fontWeightSemibold },
-  caret: {
-    display: "flex",
-    alignItems: "center",
-    padding: "0 8px 0 2px",
-    border: "none",
-    background: "none",
-    cursor: "pointer",
-    color: tokens.colorNeutralForeground3,
-    ":hover": { color: tokens.colorNeutralForeground1, backgroundColor: tokens.colorNeutralBackground1Hover },
-  },
-  sub: {
-    display: "flex",
-    alignItems: "center",
-    gap: "4px",
-    height: "36px",
-    padding: "0 16px",
-    backgroundColor: tokens.colorNeutralBackground2,
-    borderBottom: `1px solid ${tokens.colorNeutralStroke2}`,
-    boxShadow: tokens.shadow2,
-    flexShrink: 0,
-  },
-  subButton: { color: tokens.colorBrandForeground1, fontWeight: tokens.fontWeightRegular },
-  allPanel: { width: "min(640px, 92vw)", maxHeight: "70vh", overflowY: "auto", padding: "16px 20px" },
-  allGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: "16px 24px" },
-  allHead: { display: "block", fontWeight: tokens.fontWeightSemibold, marginBottom: "6px" },
-  allSub: { display: "block", color: tokens.colorNeutralForeground3, fontSize: tokens.fontSizeBase200, margin: "8px 0 2px" },
-  allLink: {
-    display: "block",
-    padding: "3px 0",
-    color: tokens.colorBrandForeground1,
-    textDecorationLine: "none",
-    fontSize: tokens.fontSizeBase300,
-    ":hover": { textDecorationLine: "underline" },
-  },
-});
+type Entry = { caption: string; href: string; icon: React.ReactNode };
+type Group = { title: string; items: Entry[] };
 
-/** Does this nav item stand for the page being shown? A card belongs to its list page. */
-function matches(item: NavItem, activePage: string) {
-  if (item.page === activePage) return true;
-  const p = pages[activePage];
-  return p?.kind === "card" && p.listPage === item.page;
+function entry(item: NavItem): Entry {
+  const icon = item.page === "employees" || item.page === "users" ? <People16Regular />
+    : item.page === "departments" ? <Building16Regular />
+    : ["change-log", "employment-history"].includes(item.page) ? <History16Regular />
+    : <DocumentText16Regular />;
+  return { caption: item.caption, href: navHref(item), icon };
 }
 
-function areaPages(a: AreaDef) {
-  return [...a.items, ...(a.setup ?? []), ...(a.reports ?? [])];
+function unique(items: Entry[]) {
+  return Array.from(new Map(items.map(item => [item.href, item])).values());
 }
 
-/**
- * Business Central-style navigation: a row of work areas (each a link to its main page, with ▾ for the rest),
- * arrows when they don't fit, ≡ to see every page at once, and a second row with the area's Setup and Reports.
- */
+function groupsFor(role: RoleDef) {
+  return role.areas.map(area => {
+    const actions: Entry[] = [];
+    for (const item of area.items) {
+      const page = pages[item.page];
+      const table = tables[page.table];
+      if (page.kind === "list" && page.cardPage && canInsert(role.id, table)) {
+        actions.push({ caption: "New " + table.caption.toLowerCase(), href: "/p/" + page.cardPage + "/new", icon: <Add16Regular /> });
+      }
+    }
+    const groups: Group[] = [
+      { title: "Records", items: area.items.map(entry) },
+      { title: "Actions", items: actions },
+      { title: "Setup", items: (area.setup ?? []).map(entry) },
+      { title: "Reports", items: (area.reports ?? []).map(entry) },
+    ];
+    return { title: area.caption, groups: groups.filter(group => group.items.length) };
+  });
+}
+
 export function NavBar({ role }: { role: RoleDef }) {
-  const s = useStyles();
-  const router = useRouter();
   const pathname = usePathname();
-  const search = useSearchParams();
-  const activePage = pathname.startsWith("/p/") ? pathname.split("/")[2] : "";
-  const isHome = pathname === "/";
+  const params = useSearchParams();
+  const [open, setOpen] = useState("");
+  const page = pages[pathname.split("/")[2]];
+  const list = page?.kind === "card" ? page.listPage : page?.id;
+  const areas = groupsFor(role);
+  const records = areas.map(area => ({
+    title: area.title,
+    items: area.groups.filter(g => g.title === "Records" || g.title === "Actions").flatMap(g => g.items),
+  }));
+  const reports = unique(role.areas.flatMap(a => a.reports ?? []).map(entry));
+  const setup = unique(role.areas.flatMap(a => a.setup ?? []).map(entry));
+  const shared = [{ title: "Reports", items: reports }, { title: "Setup", items: setup }].filter(g => g.items.length);
+  const all = [...records, ...shared];
+  const current = reports.find(item => {
+    const [path, query] = item.href.split("?");
+    return query && path === pathname && Array.from(new URLSearchParams(query)).every(([key, value]) => params.get(key) === value);
+  })?.href ?? (pathname.endsWith("/new") ? pathname : "/p/" + list);
+  const active = all.find(g => g.items.some(i => i.href === current))?.title;
 
-  // A page can sit in several areas (e.g. Change Log): stay in the area the user came from.
-  const [lastArea, setLastArea] = useState<string | undefined>();
-  const candidates = role.areas.filter((a) => areaPages(a).some((i) => matches(i, activePage)));
-  const current = isHome ? undefined : (candidates.find((a) => a.caption === lastArea) ?? candidates[0]);
-  useEffect(() => {
-    if (current && current.caption !== lastArea) setLastArea(current.caption);
-  }, [current, lastArea]);
-
-  // Second row: the area's Setup and Reports; on Home, those of every area.
-  const pool = current ? [current] : role.areas;
-  const dedupe = (list: NavItem[]) => list.filter((x, i) => list.findIndex((y) => navHref(y) === navHref(x)) === i);
-  const setup = dedupe(pool.flatMap((a) => a.setup ?? []));
-  const reports = dedupe(pool.flatMap((a) => a.reports ?? []));
-
-  // Overflow arrows, shown only when the areas don't fit.
-  const scroller = useRef<HTMLDivElement>(null);
-  const [edges, setEdges] = useState({ left: false, right: false });
-  const measure = useCallback(() => {
-    const el = scroller.current;
-    if (!el) return;
-    setEdges({ left: el.scrollLeft > 2, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 2 });
-  }, []);
-  useLayoutEffect(() => {
-    measure();
-    const el = scroller.current;
-    if (!el) return;
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [measure, role]);
-  const scrollBy = (dx: number) => scroller.current?.scrollBy({ left: dx });
-
-  // Keep the current area in view.
-  useEffect(() => {
-    scroller.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [current?.caption]);
-
-  const [allOpen, setAllOpen] = useState(false);
-  const isCurrentLink = (i: NavItem) => matches(i, activePage) && (!i.query || Object.entries(i.query).every(([k, v]) => search.get(k) === v));
+  function dropdown(title: string, groups: Group[], className = "") {
+    const explorer = title === "All menus";
+    return (
+      <Popover key={title} open={open === title} positioning={explorer ? "below-end" : "below-start"}
+        onOpenChange={(_, data) => setOpen(previous => data.open ? title : previous === title ? "" : previous)}>
+        <PopoverTrigger disableButtonEnhancement>
+          <button type="button" className={className} aria-label={title} aria-expanded={open === title}
+            data-current={!open && (title === active || (title === "More" && groups.some(g => g.title === active)))}
+            aria-haspopup="dialog">
+            {explorer ? <><Apps20Regular /><span>All menus</span></> : <>{title}<ChevronDown16Regular /></>}
+          </button>
+        </PopoverTrigger>
+        <PopoverSurface className="lc-flyout" aria-label={title} style={{ "--columns": Math.min(3, groups.length) } as React.CSSProperties}>
+          <div className="lc-flyout-title">
+            {title === "People" ? <PeopleTeam20Regular /> : <Apps20Regular />}{title}
+            <button type="button" aria-label="Close menu" onClick={() => setOpen("")}><Dismiss20Regular /></button>
+          </div>
+          <div className="lc-nav-groups">
+            {groups.map(group => (
+              <section key={group.title}>
+                {group.title !== title && <h3>{group.title}</h3>}
+                {group.items.map(item => (
+                  <Link key={item.href} href={item.href} aria-current={item.href === current ? "page" : undefined}
+                    onClick={() => setOpen("")}>
+                    {item.icon}{item.caption}
+                  </Link>
+                ))}
+              </section>
+            ))}
+          </div>
+        </PopoverSurface>
+      </Popover>
+    );
+  }
 
   return (
-    <>
-      <nav className={s.bar} aria-label="Main">
-        {edges.left && (
-          <Button className={s.arrow} appearance="subtle" size="small" icon={<ChevronLeft16Regular />} aria-label="Scroll menus left" onClick={() => scrollBy(-240)} />
-        )}
-        <div className={s.scroller} ref={scroller} onScroll={measure}>
-          <div className={mergeClasses(s.area, isHome && s.areaActive)} data-active={isHome}>
-            <Link href="/" className={mergeClasses(s.areaLink, s.single, isHome && s.areaLinkActive)} aria-current={isHome ? "page" : undefined}>
-              <Home20Regular /> Home
-            </Link>
-          </div>
-          {role.areas.map((a) => {
-            const active = current?.caption === a.caption;
-            const first = a.items[0];
-            if (a.items.length === 1 && !a.setup?.length && !a.reports?.length) {
-              return (
-                <div key={a.caption} className={mergeClasses(s.area, active && s.areaActive)} data-active={active}>
-                  <Link href={navHref(first)} className={mergeClasses(s.areaLink, s.single, active && s.areaLinkActive)} aria-current={active ? "page" : undefined}>
-                    {a.caption}
-                  </Link>
-                </div>
-              );
-            }
-            return (
-              <div key={a.caption} className={mergeClasses(s.area, active && s.areaActive)} data-active={active}>
-                <Link
-                  href={navHref(first)}
-                  className={mergeClasses(s.areaLink, active && s.areaLinkActive)}
-                  onClick={() => setLastArea(a.caption)}
-                  aria-current={active ? "true" : undefined}
-                >
-                  {a.caption}
-                </Link>
-                <Menu positioning="below-start">
-                  <MenuTrigger disableButtonEnhancement>
-                    <button type="button" className={s.caret} aria-label={`${a.caption} menu`}>
-                      <ChevronDown12Regular />
-                    </button>
-                  </MenuTrigger>
-                  <MenuPopover>
-                    <MenuList>
-                      {a.items.map((i) => (
-                        <MenuItem
-                          key={navHref(i)}
-                          onClick={() => {
-                            setLastArea(a.caption);
-                            canLeaveCard() && router.push(navHref(i));
-                          }}
-                        >
-                          {i.caption}
-                        </MenuItem>
-                      ))}
-                    </MenuList>
-                  </MenuPopover>
-                </Menu>
-              </div>
-            );
-          })}
-        </div>
-        {edges.right && (
-          <Button className={s.arrow} appearance="subtle" size="small" icon={<ChevronRight16Regular />} aria-label="Scroll menus right" onClick={() => scrollBy(240)} />
-        )}
-        <div className={s.divider} />
-        <Popover open={allOpen} onOpenChange={(_e, d) => setAllOpen(d.open)} positioning="below-end" trapFocus>
-          <PopoverTrigger disableButtonEnhancement>
-            <Tooltip content="All menus" relationship="label">
-              <Button className={s.arrow} appearance="subtle" icon={<Navigation20Regular />} style={{ marginRight: "8px" }} />
-            </Tooltip>
-          </PopoverTrigger>
-          <PopoverSurface className={s.allPanel} aria-label="All menus">
-            <div className={s.allGrid}>
-              {role.areas.map((a) => (
-                <div key={a.caption}>
-                  <Text className={s.allHead}>{a.caption}</Text>
-                  {[
-                    ["", a.items],
-                    ["Setup", a.setup ?? []],
-                    ["Reports", a.reports ?? []],
-                  ].map(([label, list]) =>
-                    (list as NavItem[]).length ? (
-                      <div key={label as string}>
-                        {label && <Text className={s.allSub}>{label as string}</Text>}
-                        {(list as NavItem[]).map((i) => (
-                          <Link
-                            key={navHref(i)}
-                            href={navHref(i)}
-                            className={s.allLink}
-                            onClick={() => {
-                              setLastArea(a.caption);
-                              setAllOpen(false);
-                            }}
-                          >
-                            {i.caption}
-                          </Link>
-                        ))}
-                      </div>
-                    ) : null,
-                  )}
-                </div>
-              ))}
-            </div>
-          </PopoverSurface>
-        </Popover>
-      </nav>
-      {(setup.length > 0 || reports.length > 0) && (
-        <div className={s.sub} role="navigation" aria-label={current ? `${current.caption} setup and reports` : "Setup and reports"}>
-          {(
-              [
-                ["Setup", setup],
-                ["Reports", reports],
-              ] as const
-            ).map(([label, list]) =>
-              list.length ? (
-                <Menu key={label} positioning="below-start">
-                  <MenuTrigger disableButtonEnhancement>
-                    <Button appearance="subtle" size="small" className={s.subButton} icon={<ChevronDown12Regular />} iconPosition="after">
-                      {label}
-                    </Button>
-                  </MenuTrigger>
-                  <MenuPopover>
-                    <MenuList>
-                      {list.map((i) => (
-                        <MenuItem key={navHref(i)} onClick={() => canLeaveCard() && router.push(navHref(i))} aria-current={isCurrentLink(i) ? "page" : undefined}>
-                          {i.caption}
-                        </MenuItem>
-                      ))}
-                    </MenuList>
-                  </MenuPopover>
-                </Menu>
-              ) : null,
-            )}
-        </div>
-      )}
-    </>
+    <nav className="lc-nav" aria-label="Main">
+      <Link href="/" aria-label="Home" aria-current={pathname === "/" ? "page" : undefined}><Home20Regular /><span>Home</span></Link>
+      {areas.map(({ title, groups }, i) => {
+        const first = groups[0].items[0];
+        const cls = i >= 2 ? "lc-later" : "";
+        if (groups.length === 1 && groups[0].items.length === 1) {
+          return <Link key={title} href={first.href} className={cls} aria-current={title === active ? "page" : undefined}>{title}</Link>;
+        }
+        // Keep People compact. Audit reports are also available in Reports.
+        return dropdown(title, groups.length > 3 ? groups.filter(g => g.title !== "Reports") : groups, cls);
+      })}
+      {shared.map(group => dropdown(group.title, [group], "lc-secondary"))}
+      {shared.length > 0 && dropdown("More", shared, "lc-more")}
+      {dropdown("All menus", all, "lc-explorer")}
+    </nav>
   );
 }

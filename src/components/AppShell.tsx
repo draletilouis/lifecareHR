@@ -1,5 +1,5 @@
 "use client";
-import { createContext, Suspense, useContext, useEffect, useState } from "react";
+import { useCallback, createContext, Suspense, useContext, useEffect, useState } from "react";
 import { LifecareMark } from "./LifecareMark";
 import { facilityName } from "@/shared/facility";
 import Link from "next/link";
@@ -15,16 +15,19 @@ import {
   MenuList,
   MenuPopover,
   MenuTrigger,
-  tokens,
-  Tooltip,
+  MenuItemCheckbox,
 } from "@fluentui/react-components";
-import { Search20Regular, Key20Regular, SignOut20Regular } from "@fluentui/react-icons";
+import { Alert20Regular, Settings20Regular, Table20Regular, Search20Regular, Key20Regular, SignOut20Regular } from "@fluentui/react-icons";
 import { useQueryClient } from "@tanstack/react-query";
-import { roles, type RoleDef, type SessionUser } from "@/shared/meta";
-import { auth } from "@/lib/api";
+import { accessTo, roles, type RoleDef, type SessionUser } from "@/shared/meta";
+import { auth, useList } from "@/lib/api";
+import { useRouter } from "next/navigation";
+import { canLeaveCard } from "./cardGuard";
 import { TellMe } from "./TellMe";
 import { NavBar } from "./NavBar";
 import { ChangePasswordDialog } from "./PasswordDialogs";
+
+export const ListSettingsContext = createContext<(open: (() => void) | null) => void>(() => {});
 
 const UserContext = createContext<SessionUser | null>(null);
 
@@ -42,20 +45,6 @@ export function useRole(): RoleDef {
 
 const useStyles = makeStyles({
   root: { display: "flex", flexDirection: "column", height: "100dvh" },
-  header: {
-    display: "flex",
-    alignItems: "center",
-    gap: "12px",
-    height: "48px",
-    padding: "0 12px 0 16px",
-    backgroundColor: "#0A3C42",
-    color: "#fff",
-    flexShrink: 0,
-  },
-  brand: { display: "flex", alignItems: "center", whiteSpace: "nowrap", gap: "10px", color: "#fff", textDecorationLine: "none" },
-  product: { fontWeight: tokens.fontWeightSemibold, fontSize: tokens.fontSizeBase400 },
-  spacer: { flexGrow: 1 },
-  headerButton: { color: "#fff", ":hover": { color: "#fff", backgroundColor: "rgba(255,255,255,0.12)" } },
   main: { flexGrow: 1, overflow: "auto", minHeight: 0 },
 });
 
@@ -63,6 +52,22 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
   const s = useStyles();
   const role = roles[user.role];
   const qc = useQueryClient();
+  const router = useRouter();
+  const [views, setViews] = useState<(() => void) | null>(null);
+  const registerViews = useCallback((open: (() => void) | null) => setViews(() => open), []);
+  const preference = "lc:" + user.id + ":compact";
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    try { setCompact(localStorage.getItem(preference) === "true"); } catch { /* Session only */ }
+  }, [preference]);
+  const contracts = !!accessTo(user.role, "contracts");
+  const expired = useList("contracts", { filters: { status: "active", endDate: "past" }, limit: 0 }, contracts);
+  const due = useList("contracts", { filters: { status: "active", endDate: "next30" }, limit: 0 }, contracts);
+  const alerts = [
+    { caption: "Expired, not renewed", period: "past", result: expired },
+    { caption: "Expiring in 30 days", period: "next30", result: due },
+  ];
+  const count = alerts.reduce((n, a) => n + (a.result.data?.total ?? 0), 0);
   const [tellMeOpen, setTellMeOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
 
@@ -86,43 +91,85 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
   return (
     <UserContext.Provider value={user}>
       <div className={s.root}>
-        <header className={s.header}>
-          <Link href="/" className={s.brand}>
+        <header className="lc-header">
+          <Link href="/" className="lc-brand">
             <LifecareMark />
-            <span className={s.product}>{facilityName}</span>
+            <span>{facilityName}</span>
           </Link>
-          <div className={s.spacer} />
-          <Tooltip content="Tell me what you want to do (Alt+Q)" relationship="label">
-            <Button appearance="subtle" className={s.headerButton} icon={<Search20Regular />} onClick={() => setTellMeOpen(true)} />
-          </Tooltip>
-          <Menu>
-            <MenuTrigger disableButtonEnhancement>
-              <Button appearance="subtle" className={s.headerButton} aria-label={`Signed in as ${user.fullName}`}>
-                <Avatar name={user.fullName} size={28} color="colorful" />
-              </Button>
-            </MenuTrigger>
-            <MenuPopover>
-              <MenuList>
-                <MenuGroup>
-                  <MenuGroupHeader>
-                    {user.fullName} · {role.caption}
-                  </MenuGroupHeader>
-                </MenuGroup>
-                <MenuDivider />
-                <MenuItem icon={<Key20Regular />} onClick={() => setPasswordOpen(true)}>
-                  Change password
-                </MenuItem>
-                <MenuItem icon={<SignOut20Regular />} onClick={signOut}>
-                  Sign out
-                </MenuItem>
-              </MenuList>
-            </MenuPopover>
-          </Menu>
+          <button className="lc-search" type="button" aria-label="Search pages and actions" aria-keyshortcuts="Alt+Q" onClick={() => setTellMeOpen(true)}>
+            <Search20Regular /><span>Search pages and actions</span><kbd>Alt + Q</kbd>
+          </button>
+          <div className="lc-tools">
+            {contracts && <Menu onOpenChange={(_, data) => {
+              if (data.open) for (const alert of alerts) void alert.result.refetch();
+            }}>
+              <MenuTrigger disableButtonEnhancement>
+                <button type="button" className="lc-bell" aria-label="Notifications" data-alerts={count > 0}>
+                  <Alert20Regular />
+                </button>
+              </MenuTrigger>
+              <MenuPopover>
+                <MenuList>
+                  <MenuGroup>
+                    <MenuGroupHeader>Contract alerts</MenuGroupHeader>
+                    {alerts.map(({ caption, period, result }) => (
+                      <MenuItem key={period} onClick={() => {
+                        if (canLeaveCard()) router.push("/p/contracts?f.status=active&f.endDate=" + period);
+                      }}>{caption} · {result.isError ? "Unavailable" : result.data?.total ?? "…"}</MenuItem>
+                    ))}
+                  </MenuGroup>
+                </MenuList>
+              </MenuPopover>
+            </Menu>}
+            <Menu checkedValues={{ density: compact ? ["compact"] : [] }} onCheckedValueChange={(_, data) => {
+              const next = data.checkedItems.includes("compact");
+              setCompact(next);
+              try { localStorage.setItem(preference, String(next)); } catch { /* Session only */ }
+            }}>
+              <MenuTrigger disableButtonEnhancement>
+                <button type="button" aria-label="Settings"><Settings20Regular /></button>
+              </MenuTrigger>
+              <MenuPopover>
+                <MenuList>
+                  <MenuGroup>
+                    <MenuGroupHeader>Personalisation</MenuGroupHeader>
+                    {views && <MenuItem icon={<Table20Regular />} onClick={views}>Views and columns</MenuItem>}
+                    <MenuItemCheckbox name="density" value="compact">Compact list rows</MenuItemCheckbox>
+                  </MenuGroup>
+                </MenuList>
+              </MenuPopover>
+            </Menu>
+            <Menu>
+              <MenuTrigger disableButtonEnhancement>
+                <Button appearance="subtle" className="lc-profile" aria-label={`Signed in as ${user.fullName}`}>
+                  <Avatar name={user.fullName} size={28} color="neutral" />
+                </Button>
+              </MenuTrigger>
+              <MenuPopover>
+                <MenuList>
+                  <MenuGroup>
+                    <MenuGroupHeader>
+                      {user.fullName} · {role.caption}
+                    </MenuGroupHeader>
+                  </MenuGroup>
+                  <MenuDivider />
+                  <MenuItem icon={<Key20Regular />} onClick={() => setPasswordOpen(true)}>
+                    Change password
+                  </MenuItem>
+                  <MenuItem icon={<SignOut20Regular />} onClick={signOut}>
+                    Sign out
+                  </MenuItem>
+                </MenuList>
+              </MenuPopover>
+            </Menu>
+          </div>
         </header>
         <Suspense fallback={null}>
           <NavBar role={role} />
         </Suspense>
-        <main className={s.main}>{children}</main>
+        <ListSettingsContext.Provider value={registerViews}>
+          <main className={s.main} data-compact={compact}>{children}</main>
+        </ListSettingsContext.Provider>
       </div>
       <TellMe open={tellMeOpen} onOpenChange={setTellMeOpen} />
       <ChangePasswordDialog open={passwordOpen} onOpenChange={setPasswordOpen} />

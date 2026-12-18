@@ -20,6 +20,41 @@ try {
   await page.locator('input[type="password"]').fill("Lifecare-demo-2026");
   await button("Sign in").click();
   await page.getByText("Needs attention").waitFor();
+  const panel = page.locator(".lc-flyout:visible");
+  for (const width of [1366, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const bar of ["header", "nav[aria-label=Main]"]) {
+      assert(await page.locator(bar).evaluate(el => el.scrollWidth <= el.clientWidth), bar + " overflow at " + width);
+    }
+    await button("People").click();
+    for (const label of ["Records", "Actions", "Setup"]) {
+      await panel.getByRole("heading", { name: label }).waitFor();
+    }
+    const bounds = await panel.boundingBox();
+    assert(bounds.x >= 0 && bounds.x + bounds.width <= width + 1, "People menu outside screen");
+    await panel.getByRole("link", { name: "Employees", exact: true }).click();
+    await page.waitForURL("**/p/employees");
+    await rows.first().waitFor();
+    await button("Settings").click();
+    await page.getByRole("menuitem", { name: "Views and columns" }).click();
+    await page.getByRole("dialog").waitFor();
+    await button("Close").click();
+    await button("Notifications").click();
+    await page.getByRole("menuitem", { name: /Expiring in 30 days/ }).click();
+    await page.waitForURL("**/p/contracts?f.status=active&f.endDate=next30");
+    await button("All menus").click();
+    await panel.getByRole("link", { name: "Users", exact: true }).click();
+    await page.waitForURL("**/p/users");
+    await button("Search pages and actions").click();
+    const search = page.getByRole("dialog").locator("input");
+    await search.fill("departments");
+    await search.press("Enter");
+    await page.waitForURL("**/p/departments");
+    await page.getByRole("link", { name: "Home", exact: true }).click();
+    await page.waitForURL("**/");
+  }
+  await page.setViewportSize({ width: 1366, height: 768 });
+  console.log("Passed desktop, tablet and mobile navigation.");
   await page.getByText("New employee", { exact: true }).click();
   const first = page.getByLabel(/First name/).first();
   await first.click();

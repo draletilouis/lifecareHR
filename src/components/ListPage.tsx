@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePanes } from "./usePanes";
 import { ListPreferences, usePreferences } from "./ListPreferences";
 import Link from "next/link";
@@ -52,7 +52,7 @@ import { fetchList, useDelete, usePagedList, type Row } from "@/lib/api";
 import { TOASTER_ID } from "@/app/providers";
 import { ActionBar } from "./ActionBar";
 import { FactBoxPane } from "./FactBoxes";
-import { useUser } from "./AppShell";
+import { ListSettingsContext, useUser } from "./AppShell";
 
 const PAGE_SIZE = 100;
 
@@ -167,6 +167,11 @@ export function ListPage({ page }: { page: ListPageDef }) {
   const rows = useMemo(() => result?.pages.flatMap(p => p.rows) ?? [], [result]);
   const [exporting, setExporting] = useState(false);
   const [personalise, setPersonalise] = useState(false);
+  const registerViews = useContext(ListSettingsContext);
+  useEffect(() => {
+    registerViews(() => setPersonalise(true));
+    return () => registerViews(null);
+  }, [registerViews]);
   const settings = usePreferences(`lc:${user.id}:${user.role}:${page.id}`);
   const { prefs } = settings;
   const params = useSearchParams();
