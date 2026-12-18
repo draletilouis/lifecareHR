@@ -110,6 +110,12 @@ const systemFields: FieldDef[] = [
   { name: "updatedAt", caption: "Last modified", type: "datetime", editable: false },
 ];
 
+/** How a number series numbers new records: assigned automatically, or typed by the user. */
+export const NUMBERING = [
+  { value: "automatic", caption: "Automatic" },
+  { value: "manual", caption: "Manual" },
+];
+
 export const EMPLOYEE_STATUS = [
   { value: "active", caption: "Active" },
   { value: "suspended", caption: "Suspended" },
@@ -366,7 +372,7 @@ export const tables: Record<string, TableDef> = {
       { name: "prefix", caption: "Prefix", type: "code", maxLength: 20, width: 90 },
       { name: "digits", caption: "Digits", type: "integer", min: 1, max: 10, width: 80 },
       { name: "yearly", caption: "Restart each year", type: "boolean", width: 140 },
-      { name: "manualNos", caption: "Manual nos.", type: "boolean", width: 110 },
+      { name: "numbering", caption: "Numbering", type: "option", options: NUMBERING, width: 120 },
       { name: "lastNoUsed", caption: "Last no. used", type: "integer", editable: false, width: 110 },
       { name: "lastYear", caption: "Last year used", type: "integer", editable: false, width: 110 },
       ...systemFields,
@@ -522,7 +528,7 @@ export const pages: Record<string, PageDef> = {
     id: "no-series",
     caption: "No. Series",
     table: "noSeries",
-    columns: ["code", "description", "prefix", "digits", "yearly", "manualNos", "lastNoUsed", "lastYear"],
+    columns: ["code", "description", "prefix", "digits", "yearly", "numbering", "lastNoUsed", "lastYear"],
     cardPage: "no-series-card",
     factboxes: ["recordDetails", "changeLog"],
     defaultSort: { field: "code", dir: "asc" },
@@ -535,7 +541,7 @@ export const pages: Record<string, PageDef> = {
     listPage: "no-series",
     groups: [
       { caption: "General", fields: ["code", "description"] },
-      { caption: "Numbering", fields: ["prefix", "digits", "yearly", "manualNos", "lastNoUsed", "lastYear"] },
+      { caption: "Numbering", fields: ["prefix", "digits", "yearly", "numbering", "lastNoUsed", "lastYear"] },
     ],
     factboxes: ["recordDetails", "changeLog"],
   },
@@ -901,7 +907,7 @@ export function isEditable(table: TableDef, f: FieldDef) {
   return !table.readOnly && f.editable !== false;
 }
 
-/** The No. of a numbered record can be typed on a new record (if its series allows Manual Nos.) or left blank for the next number. */
+/** The No. of a numbered record is typed on a new record when its series is numbered manually. */
 export function isManualKey(table: TableDef, f: FieldDef) {
   return !table.readOnly && !!table.noSeries && f.name === table.keyField;
 }

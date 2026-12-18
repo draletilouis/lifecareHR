@@ -57,7 +57,7 @@ import {
 import { SetPasswordDialog } from "./PasswordDialogs";
 import { Key20Regular, Play20Regular, ArrowRepeatAll20Regular, DismissCircle20Regular, LockClosed16Regular } from "@fluentui/react-icons";
 import { displayValue } from "@/shared/validate";
-import { useAction, useDelete, useInsert, useModify, useRecord } from "@/lib/api";
+import { useAction, useDelete, useInsert, useList, useModify, useRecord } from "@/lib/api";
 import { TOASTER_ID } from "@/app/providers";
 import { ActionBar } from "./ActionBar";
 import { FactBoxPane } from "./FactBoxes";
@@ -93,11 +93,14 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
   const isNew = id === "new";
   const mayInsert = canInsert(user.role, table);
   const mayDelete = canDelete(user.role, table);
+  // A new record's No. is typed when its series is numbered manually, otherwise assigned automatically.
+  const series = useList("noSeries", { filters: { code: table.noSeries ?? "" }, limit: 10 }, isNew && !!table.noSeries && mayInsert);
+  const manualNumbering = isNew && series.data?.rows.find((r) => r.code === table.noSeries)?.numbering === "manual";
   const { data: row, error, isLoading } = useRecord(table.id, isNew ? undefined : id);
   const own = isOwnRecord(user, table, row);
   // Collect all mandatory fields locally before assigning a number or writing history.
   const editableOrder = page.groups.flatMap((g) => g.fields).filter((n) => isEditable(table, fieldOf(table, n)));
-  const required = editableOrder.filter((name) => fieldOf(table, name).required);
+  const required = [...(manualNumbering ? [table.keyField] : []), ...editableOrder.filter((name) => fieldOf(table, name).required)];
   const createField = required[0];
   const [passwordOpen, setPasswordOpen] = useState(false);
   const modify = useModify(table.id, id);
@@ -362,7 +365,8 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
               <MessageBarBody>
                 {table.id === "contracts"
                   ? "Choose Employee or Contractor to create a draft and assign a contract number."
-                  : `Enter ${required.map(name => fieldOf(table, name).caption.toLowerCase()).join(" and ")} to create this ${table.caption.toLowerCase()} automatically.`}{table.noSeries ? ` To use your own ${fieldOf(table, table.keyField).caption}, type it first; leave it blank for the next number.` : ""}
+                  : `Enter ${listOf(required.map((name) => (name === table.keyField ? fieldOf(table, name).caption : fieldOf(table, name).caption.toLowerCase())))} to create this ${table.caption.toLowerCase()} automatically.`}
+                {manualNumbering && table.id === "contracts" ? ` Type its ${fieldOf(table, table.keyField).caption} first.` : ""}
               </MessageBarBody>
             </MessageBar>
           )}
@@ -395,19 +399,19 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
                     <div className={s.grid}>
                       {fields.map((f) => {
                         // A new record takes its required fields until it exists.
-                        // Its No. may be typed first (Manual Nos.) or left blank for the next number.
-                        const manualKey = isNew && mayInsert && isManualKey(table, f);
+                        // Its No. is typed when the series is numbered manually, and assigned otherwise.
+                        const manualKey = manualNumbering && mayInsert && isManualKey(table, f);
                         const editable = manualKey
                           ? !insert.isPending
                           : fieldWritable(user.role, table, f, own, isNew ? undefined : row) && (!isNew || (required.includes(f.name) && !insert.isPending));
                         return (
                           <FieldControl
                             key={`${id}-${f.name}`}
-                            f={f}
+                            f={manualKey ? { ...f, required: true } : f}
                             relation={relationFor(f, record)}
                             value={record[f.name]}
                             editable={editable}
-                            placeholder={manualKey ? "Leave blank for the next number" : undefined}
+                            placeholder={isNew && !manualKey && isManualKey(table, f) ? "Assigned automatically" : undefined}
                             issue={serverIssue?.field === f.name ? serverIssue.message : undefined}
                             autoFocus={isNew ? f.name === createField : f.name === focusField}
                             onIssue={(message) => {
@@ -490,4 +494,9 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
       </Dialog>
     </div>
   );
+}
+
+/** "A, B and C" */
+function listOf(items: string[]) {
+  return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }

@@ -53,7 +53,7 @@ test("unknown series is a clear error", async () => {
   await assert.rejects(getNextNo(db, "NOPE"), /No. Series NOPE does not exist/);
 });
 
-test("a blank No. takes the next number, skipping numbers already typed by hand", async () => {
+test("an automatic series assigns the next free number, skipping numbers already in use", async () => {
   const db = await freshDb();
   const used = new Set(["EMP-0002"]);
   const taken = async (no: string) => used.has(no);
@@ -61,25 +61,26 @@ test("a blank No. takes the next number, skipping numbers already typed by hand"
   assert.equal(await assignNo(db, "EMP", "", taken), "EMP-0003");
 });
 
-test("a typed No. is kept when the series allows manual numbers", async () => {
+test("an automatic series refuses a typed number", async () => {
   const db = await freshDb();
+  await assert.rejects(assignNo(db, "EMP", "LCH-117", async () => false), /numbered automatically/);
+});
+
+test("a manual series keeps the typed number and never assigns one", async () => {
+  const db = await freshDb();
+  await db.execute(sql`update no_series set numbering = 'manual' where code = 'EMP'`);
   assert.equal(await assignNo(db, "EMP", "LCH-117", async () => false), "LCH-117");
-  // Typing a number does not use up one from the series.
-  assert.equal(await getNextNo(db, "EMP"), "EMP-0001");
+  await assert.rejects(assignNo(db, "EMP", "", async () => false), /No. must have a value. No. Series EMP is numbered manually/);
+  // A manual series does not use up numbers.
+  const res = await db.execute<{ last_no_used: number }>(sql`select last_no_used from no_series where code = 'EMP'`);
+  assert.equal((res as unknown as { rows: Array<{ last_no_used: number }> }).rows[0].last_no_used, 0);
 });
 
-test("a typed No. is refused when the series does not allow manual numbers", async () => {
+test("every series starts out automatic", async () => {
   const db = await freshDb();
-  await db.execute(sql`update no_series set manual_nos = false where code = 'EMP'`);
-  await assert.rejects(assignNo(db, "EMP", "LCH-117", async () => false), /does not allow manual numbers/);
-  assert.equal(await assignNo(db, "EMP", "", async () => false), "EMP-0001");
-});
-
-test("every series allows manual numbers until an administrator turns it off", async () => {
-  const db = await freshDb();
-  const res = await db.execute<{ code: string; manual_nos: boolean }>(sql`select code, manual_nos from no_series`);
-  const rows = (res as unknown as { rows: Array<{ code: string; manual_nos: boolean }> }).rows;
-  assert.ok(rows.length > 0 && rows.every((r) => r.manual_nos));
+  const res = await db.execute<{ numbering: string }>(sql`select numbering from no_series`);
+  const rows = (res as unknown as { rows: Array<{ numbering: string }> }).rows;
+  assert.ok(rows.length > 0 && rows.every((r) => r.numbering === "automatic"));
 });
 
 test("only the No. of numbered tables can be typed on a new record", () => {

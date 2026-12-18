@@ -36,6 +36,13 @@
       "when": 1797595312566,
       "tag": "0004_tenants",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797596731310,
+      "tag": "0005_numbering_mode",
+      "breakpoints": true
     }
   ]
 }
