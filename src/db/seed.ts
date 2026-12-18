@@ -1,7 +1,9 @@
 import { sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import type { Db } from "./client.ts";
-import { departments, employees, employmentHistory, noSeries, users } from "./schema.ts";
+import { eq } from "drizzle-orm";
+import { contractors, contracts, departments, employees, employmentHistory, noSeries, users } from "./schema.ts";
+import { kampalaToday } from "../shared/validate.ts";
 import { getNextNo } from "../server/noSeries.ts";
 import { hashPassword } from "../server/password.ts";
 
@@ -31,12 +33,17 @@ const people: [string, string, string, string, number | null, string | null][] =
 
 /** Setup data every installation needs, plus optional fictional sample data for local use. Safe to run repeatedly. */
 export async function seed(db: Db, opts: { sampleData: boolean }) {
-  if (await isEmpty(db, noSeries)) {
-    await db.insert(noSeries).values([
-      { code: "EMP", description: "Employees", prefix: "EMP-", digits: 4 },
-      { code: "LEAVE", description: "Leave requests", prefix: "LV-", digits: 4, yearly: true },
-      { code: "PAYROLL", description: "Payroll runs", prefix: "PAY-", digits: 2, yearly: true },
-    ]);
+  // Every number series the modules need; added one by one so new modules extend older installations.
+  const series = [
+    { code: "EMP", description: "Employees", prefix: "EMP-", digits: 4 },
+    { code: "CON", description: "Contractors", prefix: "CON-", digits: 4 },
+    { code: "CTR", description: "Contracts", prefix: "CTR-", digits: 4, yearly: true },
+    { code: "LEAVE", description: "Leave requests", prefix: "LV-", digits: 4, yearly: true },
+    { code: "PAYROLL", description: "Payroll runs", prefix: "PAY-", digits: 2, yearly: true },
+  ];
+  for (const ser of series) {
+    const [found] = await db.select({ id: noSeries.id }).from(noSeries).where(eq(noSeries.code, ser.code));
+    if (!found) await db.insert(noSeries).values(ser);
   }
 
   if (!opts.sampleData) {
@@ -91,6 +98,8 @@ export async function seed(db: Db, opts: { sampleData: boolean }) {
     }
   }
 
+  await seedContracts(db);
+
   if (await isEmpty(db, users)) {
     const hash = await hashPassword(LOCAL_DEMO_PASSWORD);
     const rows = await db.select({ no: employees.no, firstName: employees.firstName, lastName: employees.lastName }).from(employees);
@@ -105,5 +114,73 @@ export async function seed(db: Db, opts: { sampleData: boolean }) {
         passwordHash: hash,
       });
     }
+  }
+}
+
+function shift(days: number) {
+  const d = new Date(`${kampalaToday()}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+// Fictional contractors. [name, kind, service, department, contact, phone]
+const sampleContractors: [string, string, string, string, string, string][] = [
+  ["Arua Clean Services Ltd", "company", "Cleaning and laundry", "ADMIN", "Betty Avako", "+256 777 210331"],
+  ["Dr. Ronald Ejua", "individual", "Locum surgeon", "OPD", "Dr. Ronald Ejua", "+256 782 449120"],
+  ["Nile Guard Security Ltd", "company", "Security guarding", "ADMIN", "Charles Adriko", "+256 703 118640"],
+  ["West Nile Biomedical Services", "company", "Laboratory equipment maintenance", "DIAG", "Isaac Ocaya", "+256 772 905513"],
+];
+
+/**
+ * Fictional contracts, dated relative to today so the Role Center always shows some that are expiring or expired.
+ * [party type, party no, type, title, start offset, end offset (null = no end), amount, basis, status]
+ */
+const sampleContracts: [string, string, string, string, number, number | null, number, string, string][] = [
+  ["employee", "EMP-0001", "permanent", "Hospital Administrator", -3000, null, 4_200_000, "month", "active"],
+  ["employee", "EMP-0002", "permanent", "HR Officer", -2600, null, 2_400_000, "month", "active"],
+  ["employee", "EMP-0003", "permanent", "Nursing Officer In-Charge", -2200, null, 2_600_000, "month", "active"],
+  ["employee", "EMP-0004", "fixed_term", "Enrolled Nurse", -345, 20, 1_100_000, "month", "active"],
+  ["employee", "EMP-0005", "fixed_term", "Registered Nurse", -375, -10, 1_500_000, "month", "active"],
+  ["employee", "EMP-0006", "probation", "Midwife", -45, 45, 1_300_000, "month", "active"],
+  ["employee", "EMP-0007", "permanent", "Laboratory Manager", -1800, null, 2_300_000, "month", "active"],
+  ["employee", "EMP-0008", "fixed_term", "Laboratory Technologist", -165, 200, 1_400_000, "month", "active"],
+  ["employee", "EMP-0009", "permanent", "Pharmacist", -1500, null, 2_500_000, "month", "active"],
+  ["employee", "EMP-0010", "fixed_term", "Medical Officer", -353, 12, 3_800_000, "month", "active"],
+  ["employee", "EMP-0011", "permanent", "Clinical Officer", -900, null, 1_900_000, "month", "active"],
+  ["employee", "EMP-0012", "fixed_term", "Maintenance Technician", -275, 90, 900_000, "month", "active"],
+  ["contractor", "CON-0001", "service", "Cleaning and laundry", -300, 65, 4_500_000, "month", "active"],
+  ["contractor", "CON-0002", "locum", "Locum surgeon", -60, 5, 350_000, "session", "active"],
+  ["contractor", "CON-0003", "service", "Security guarding", -368, -3, 3_200_000, "month", "active"],
+  ["contractor", "CON-0004", "service", "Laboratory equipment maintenance", 7, 372, 9_000_000, "total", "draft"],
+];
+
+export async function seedContracts(db: Db) {
+  if (await isEmpty(db, contractors)) {
+    for (const [name, kind, service, dept, contact, phone] of sampleContractors) {
+      await db.insert(contractors).values({ no: await getNextNo(db, "CON"), name, kind, service, departmentCode: dept, contactName: contact, phone });
+    }
+  }
+  if (!(await isEmpty(db, contracts))) return;
+  const emps = await db.select({ no: employees.no, name: employees.fullName, dept: employees.departmentCode }).from(employees);
+  const cons = await db.select({ no: contractors.no, name: contractors.name, dept: contractors.departmentCode }).from(contractors);
+  for (const [partyType, partyNo, type, title, start, end, amount, basis, status] of sampleContracts) {
+    const party = (partyType === "employee" ? emps : cons).find((x) => x.no === partyNo);
+    if (!party) continue;
+    await db.insert(contracts).values({
+      no: await getNextNo(db, "CTR"),
+      partyType,
+      partyNo,
+      partyName: party.name,
+      contractType: type,
+      title,
+      departmentCode: party.dept,
+      status,
+      startDate: shift(start),
+      endDate: end === null ? null : shift(end),
+      noExpiry: end === null,
+      amount,
+      payBasis: basis,
+      activatedAt: status === "active" ? new Date() : null,
+    });
   }
 }

@@ -61,3 +61,16 @@ test("only administrators delete employees; HR terminates them instead", () => {
   assert.ok(canInsert("hr", emp));
   assert.ok(!fieldWritable("hr", emp, f("no"), false));
 });
+
+test("every menu entry opens a page the role may read", async () => {
+  const { roles, pages, accessTo } = await import("../src/shared/meta.ts");
+  for (const role of Object.values(roles)) {
+    for (const area of role.areas) {
+      for (const item of [...area.items, ...(area.setup ?? []), ...(area.reports ?? [])]) {
+        const page = pages[item.page];
+        assert.ok(page, `${role.id}: ${item.page} is not a page`);
+        assert.ok(accessTo(role.id, page.table), `${role.id} cannot read ${item.caption}`);
+      }
+    }
+  }
+});

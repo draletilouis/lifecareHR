@@ -172,7 +172,7 @@ export function ListPage({ page }: { page: ListPageDef }) {
   const rowRefs = useRef(new Map<string, HTMLElement>());
   const gridRef = useRef<HTMLDivElement>(null);
   const columns = page.columns.map((c) => fieldOf(table, c)).filter((f) => fieldVisible(user.role, table, f));
-  const filterable = table.fields.filter((f) => f.type !== "guid" && fieldVisible(user.role, table, f));
+  const filterable = table.fields.filter((f) => f.type !== "guid" && !f.computed && fieldVisible(user.role, table, f));
 
   const selectedIndex = rows.findIndex((r) => r.id === selectedId);
   const selected = selectedIndex >= 0 ? rows[selectedIndex] : undefined;
@@ -342,7 +342,7 @@ export function ListPage({ page }: { page: ListPageDef }) {
             {activeFilters.map(([k, v]) => {
               const f = fieldOf(table, k);
               const shown =
-                f.type === "boolean" ? (v === "true" ? "Yes" : "No") : f.type === "datetime" && v === "today" ? "Today" : displayValue(f, v);
+                f.type === "boolean" ? (v === "true" ? "Yes" : "No") : f.type === "datetime" && v === "today" ? "Today" : f.type === "date" && v === "next30" ? "Next 30 days" : f.type === "date" && v === "past" ? "Before today" : displayValue(f, v);
               return (
                 <Tag key={k} value={k} dismissible dismissIcon={{ "aria-label": `Remove ${f.caption} filter` }} appearance="brand">
                   {f.caption}: {shown}
@@ -364,7 +364,7 @@ export function ListPage({ page }: { page: ListPageDef }) {
                       className={s.headerCell}
                       style={{ width: c.width }}
                       sortDirection={sort === c.name ? (dir === "asc" ? "ascending" : "descending") : undefined}
-                      onClick={() => toggleSort(c.name)}
+                      onClick={c.computed ? undefined : () => toggleSort(c.name)}
                     >
                       {c.caption}
                     </TableHeaderCell>

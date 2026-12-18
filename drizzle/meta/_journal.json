@@ -15,6 +15,13 @@
       "when": 1797581249708,
       "tag": "0001_staff_records",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797583030446,
+      "tag": "0002_contracts",
+      "breakpoints": true
     }
   ]
 }

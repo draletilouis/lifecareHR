@@ -1,11 +1,12 @@
 import "server-only";
-import { and, count, eq, ne } from "drizzle-orm";
+import { and, count, eq, inArray, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { employees, employmentHistory, sessions, users } from "@/db/schema";
+import { contractors, contracts, employees, employmentHistory, sessions, users } from "@/db/schema";
 import { fieldOf, tables, type SessionUser } from "@/shared/meta";
 import { displayValue, kampalaToday, type FieldValue } from "@/shared/validate";
 import { getNextNo } from "./noSeries";
 import { UserError } from "./errors";
+import { addDays, expiryText } from "@/shared/contracts";
 
 export type Row = Record<string, unknown> & { id: string };
 
@@ -24,6 +25,8 @@ export interface TableHooks {
   beforeDelete?(ctx: HookCtx, old: Row): Promise<void>;
   /** Values shown to users that are worked out rather than stored. */
   computed?(row: Row): Record<string, unknown>;
+  /** Process actions (Activate, Renew…). Return openId to send the user to a newly created record. */
+  actions?: Record<string, (ctx: HookCtx, row: Row, params: Record<string, FieldValue>) => Promise<{ openId?: string; message?: string }>>;
 }
 
 function composeName(r: Record<string, unknown>) {
@@ -87,6 +90,11 @@ const employeeHooks: TableHooks = {
     if (linked) throw new UserError(`Employee ${old.no} has a user account. Remove the link on the user first, or set the status to Terminated instead.`);
     const [{ n: reports }] = await ctx.tx.select({ n: count() }).from(employees).where(eq(employees.managerNo, String(old.no)));
     if (reports) throw new UserError(`${reports} employee(s) report to ${old.no}. Change who they report to first.`);
+    const [{ n: deals }] = await ctx.tx
+      .select({ n: count() })
+      .from(contracts)
+      .where(and(eq(contracts.partyType, "employee"), eq(contracts.partyNo, String(old.no))));
+    if (deals) throw new UserError(`Employee ${old.no} has ${deals} contract(s). Set the status to Terminated instead of deleting.`);
   },
 };
 
@@ -134,3 +142,174 @@ export const hooks: Record<string, TableHooks> = {
   departments: departmentHooks,
   users: userHooks,
 };
+
+// ---------------- Contracts and contractors ----------------
+
+async function lookupParty(tx: Db, partyType: string, partyNo: string) {
+  if (partyType === "employee") {
+    const [e] = await tx
+      .select({ name: employees.fullName, dept: employees.departmentCode, status: employees.status })
+      .from(employees)
+      .where(eq(employees.no, partyNo));
+    return e ? { name: e.name, dept: e.dept, unusable: e.status === "terminated" ? `Employee ${partyNo} is terminated.` : "" } : undefined;
+  }
+  const [c] = await tx
+    .select({ name: contractors.name, dept: contractors.departmentCode, blocked: contractors.blocked })
+    .from(contractors)
+    .where(eq(contractors.no, partyNo));
+  return c ? { name: c.name, dept: c.dept, unusable: c.blocked ? `Contractor ${partyNo} is blocked.` : "" } : undefined;
+}
+
+const typeCaption = (v: unknown) => displayValue(fieldOf(tables.contracts, "contractType"), v) || "Contract";
+
+async function contractHistory(ctx: HookCtx, row: Row, type: string, text: string, date?: string | null) {
+  if (row.partyType !== "employee" || !row.partyNo) return;
+  await ctx.tx.insert(employmentHistory).values({
+    employeeNo: String(row.partyNo),
+    employeeName: String(row.partyName ?? ""),
+    effectiveDate: date || kampalaToday(),
+    type,
+    newValue: text,
+    userName: ctx.user.fullName,
+  });
+}
+
+const contractHooks: TableHooks = {
+  computed(row) {
+    return { expiry: expiryText(row) };
+  },
+  async beforeInsert(ctx, values) {
+    values.no = await getNextNo(ctx.tx, "CTR");
+    values.status = "draft";
+    values.partyType ||= "employee";
+  },
+  async beforeModify(ctx, old, field, value, patch) {
+    if (field === "partyType") {
+      patch.partyNo = "";
+      patch.partyName = "";
+    }
+    if (field === "partyNo") {
+      patch.partyName = "";
+      if (value) {
+        const party = await lookupParty(ctx.tx, String(old.partyType), String(value));
+        if (!party) throw new UserError(`${value} does not exist.`, 400, field);
+        if (party.unusable) throw new UserError(party.unusable, 400, field);
+        patch.partyName = party.name;
+        if (!old.departmentCode && party.dept) patch.departmentCode = party.dept;
+      }
+    }
+    if (field === "startDate" && value && old.endDate && String(value) > String(old.endDate)) {
+      throw new UserError("The start date cannot be after the end date.", 400, field);
+    }
+    if (field === "endDate" && value) {
+      if (old.startDate && String(value) < String(old.startDate)) throw new UserError("The end date cannot be before the start date.", 400, field);
+      patch.noExpiry = false;
+    }
+    if (field === "noExpiry" && value) patch.endDate = null;
+  },
+  async beforeDelete(_ctx, old) {
+    if (old.status !== "draft") {
+      throw new UserError(`Contract ${old.no} is ${old.status}. Only draft contracts can be deleted; terminate an active one instead.`);
+    }
+  },
+  actions: {
+    async activate(ctx, row) {
+      const missing: string[] = [];
+      if (!row.partyNo) missing.push("party");
+      if (!row.contractType) missing.push("contract type");
+      if (!row.startDate) missing.push("start date");
+      if (!row.endDate && !row.noExpiry) missing.push("end date (or tick No end date)");
+      if (missing.length) throw new UserError(`Fill in the ${missing.join(", ")} before activating.`);
+      const party = await lookupParty(ctx.tx, String(row.partyType), String(row.partyNo));
+      if (!party) throw new UserError(`${row.partyNo} does not exist.`);
+      if (party.unusable) throw new UserError(party.unusable);
+      // Two active contracts for the same party must not overlap (the one being renewed is allowed to).
+      const others = await ctx.tx
+        .select({ no: contracts.no, startDate: contracts.startDate, endDate: contracts.endDate, noExpiry: contracts.noExpiry })
+        .from(contracts)
+        .where(and(eq(contracts.partyType, String(row.partyType)), eq(contracts.partyNo, String(row.partyNo)), eq(contracts.status, "active"), ne(contracts.id, row.id)));
+      const start = String(row.startDate);
+      const end = row.noExpiry ? "9999-12-31" : String(row.endDate);
+      for (const o of others) {
+        if (o.no === row.previousContractNo) continue;
+        const oEnd = o.noExpiry || !o.endDate ? "9999-12-31" : o.endDate;
+        if (o.startDate && o.startDate <= end && start <= oEnd) {
+          throw new UserError(`Active contract ${o.no} already covers part of this period. Renew or terminate it first.`);
+        }
+      }
+      await ctx.tx.update(contracts).set({ status: "active", activatedAt: new Date(), updatedAt: new Date() }).where(eq(contracts.id, row.id));
+      if (row.previousContractNo) {
+        await ctx.tx
+          .update(contracts)
+          .set({ status: "renewed", updatedAt: new Date() })
+          .where(and(eq(contracts.no, String(row.previousContractNo)), inArray(contracts.status, ["active"])));
+      }
+      const until = row.noExpiry ? "no end date" : `until ${displayValue(fieldOf(tables.contracts, "endDate"), row.endDate)}`;
+      await contractHistory(ctx, row, "Contract", `${typeCaption(row.contractType)} ${row.no}, ${until}`, String(row.startDate));
+      return { message: `Contract ${row.no} is active.` };
+    },
+    async renew(ctx, row) {
+      const [existing] = await ctx.tx
+        .select({ no: contracts.no })
+        .from(contracts)
+        .where(and(eq(contracts.previousContractNo, String(row.no)), eq(contracts.status, "draft")));
+      if (existing) throw new UserError(`Draft renewal ${existing.no} already exists for this contract.`);
+      const no = await getNextNo(ctx.tx, "CTR");
+      const [created] = await ctx.tx
+        .insert(contracts)
+        .values({
+          no,
+          partyType: String(row.partyType),
+          partyNo: String(row.partyNo),
+          partyName: String(row.partyName),
+          contractType: String(row.contractType),
+          title: String(row.title),
+          departmentCode: String(row.departmentCode),
+          noticePeriodDays: Number(row.noticePeriodDays ?? 30),
+          amount: Number(row.amount ?? 0),
+          payBasis: String(row.payBasis ?? ""),
+          startDate: row.endDate ? addDays(String(row.endDate), 1) : kampalaToday(),
+          previousContractNo: String(row.no),
+          status: "draft",
+        })
+        .returning({ id: contracts.id, no: contracts.no });
+      return { openId: created.id, message: `Draft renewal ${created.no} created. Set its end date and pay, then activate it.` };
+    },
+    async terminate(ctx, row, params) {
+      const date = String(params.terminationDate);
+      if (row.startDate && date < String(row.startDate)) throw new UserError("The last day cannot be before the contract start date.", 400, "terminationDate");
+      await ctx.tx
+        .update(contracts)
+        .set({ status: "terminated", terminationDate: date, terminationReason: String(params.terminationReason), updatedAt: new Date() })
+        .where(eq(contracts.id, row.id));
+      await contractHistory(ctx, row, "Contract ended", `${row.no}: ${params.terminationReason}`, date);
+      return { message: `Contract ${row.no} is terminated.` };
+    },
+  },
+};
+
+const contractorHooks: TableHooks = {
+  async beforeInsert(ctx, values) {
+    values.no = await getNextNo(ctx.tx, "CON");
+    values.kind ||= "company";
+  },
+  async afterModify(ctx, old, row, field) {
+    // Keep the name on draft contracts in step with the contractor.
+    if (field === "name") {
+      await ctx.tx
+        .update(contracts)
+        .set({ partyName: String(row.name) })
+        .where(and(eq(contracts.partyType, "contractor"), eq(contracts.partyNo, String(old.no)), eq(contracts.status, "draft")));
+    }
+  },
+  async beforeDelete(ctx, old) {
+    const [{ n }] = await ctx.tx
+      .select({ n: count() })
+      .from(contracts)
+      .where(and(eq(contracts.partyType, "contractor"), eq(contracts.partyNo, String(old.no))));
+    if (n) throw new UserError(`Contractor ${old.no} has ${n} contract(s). Block the contractor instead of deleting it.`);
+  },
+};
+
+hooks.contracts = contractHooks;
+hooks.contractors = contractorHooks;

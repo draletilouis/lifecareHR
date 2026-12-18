@@ -1,25 +1,32 @@
 import "server-only";
-import { and, asc, count, desc, eq, gte, ilike, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, ilike, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { getDb, type Db } from "@/db/client";
-import { changeLogEntries, departments, employees, employmentHistory, noSeries, users } from "@/db/schema";
+import { changeLogEntries, contractors, contracts, departments, employees, employmentHistory, noSeries, users } from "@/db/schema";
 import {
   accessTo,
+  actionAvailable,
+  attachmentsVisible,
+  canRunAction,
+  canWrite,
+  relationFor,
   canDelete,
   canInsert,
   fieldVisible,
   fieldWritable,
   isEditable,
   isOwnRecord,
+  isUnlocked,
   permissionFor,
   tables,
   type FieldDef,
   type SessionUser,
   type TableDef,
 } from "@/shared/meta";
-import { validateField, type FieldValue } from "@/shared/validate";
+import { kampalaToday, validateField, type FieldValue } from "@/shared/validate";
 import { UserError } from "./errors";
 import { hooks, type HookCtx, type Row } from "./hooks";
+import { addDays } from "@/shared/contracts";
 
 export { UserError };
 
@@ -28,6 +35,8 @@ const physical: Record<string, PgTable> = {
   employees,
   employmentHistory,
   users,
+  contractors,
+  contracts,
   noSeries,
   changeLog: changeLogEntries,
 };
@@ -50,7 +59,10 @@ function scopeWhere(user: SessionUser, def: TableDef, t: PgTable): SQL | undefin
   const scope = permissionFor(user.role, def.id)?.scope ?? "all";
   if (scope === "all") return undefined;
   const empField = def.scope?.employee;
-  const own = empField && user.employeeNo ? eq(column(t, empField), user.employeeNo) : NONE;
+  const own =
+    empField && user.employeeNo
+      ? and(eq(column(t, empField), user.employeeNo), ...Object.entries(def.scope?.employeeWhen ?? {}).map(([k, v]) => eq(column(t, k), v)))!
+      : NONE;
   if (scope === "self") return own;
   const deptField = def.scope?.department;
   if (!deptField || !user.departmentCode) return own;
@@ -100,18 +112,23 @@ function buildWhere(user: SessionUser, def: TableDef, t: PgTable, p: ListParams)
   const parts: (SQL | undefined)[] = [scopeWhere(user, def, t)];
   for (const [name, value] of Object.entries(p.filters)) {
     const f = visible.find((x) => x.name === name);
-    if (!f || value === "") continue;
+    if (!f || value === "" || !column(t, name)) continue;
     const c = column(t, name);
     if (f.type === "boolean") parts.push(eq(c, value === "true"));
     else if (f.type === "integer") parts.push(Number.isFinite(Number(value)) ? eq(c, Number(value)) : NONE);
     else if (f.type === "guid") parts.push(UUID.test(value) ? eq(c, value) : NONE);
-    else if (f.type === "option" || f.type === "date") parts.push(eq(c, value));
+    else if (f.type === "date") {
+      const today = kampalaToday();
+      if (value === "next30") parts.push(and(gte(c, today), lte(c, addDays(today, 30))));
+      else if (value === "past") parts.push(lt(c, today));
+      else parts.push(/^\d{4}-\d{2}-\d{2}$/.test(value) ? eq(c, value) : NONE);
+    } else if (f.type === "option") parts.push(eq(c, value));
     else if (f.type === "datetime") {
       if (value === "today") parts.push(gte(c, startOfKampalaDay()));
     } else parts.push(ilike(c, `%${escapeLike(value)}%`));
   }
   const q = p.q?.trim();
-  if (q) parts.push(or(...visible.filter(searchable).map((f) => ilike(column(t, f.name), `%${escapeLike(q)}%`))));
+  if (q) parts.push(or(...visible.filter((f) => searchable(f) && column(t, f.name)).map((f) => ilike(column(t, f.name), `%${escapeLike(q)}%`))));
   const real = parts.filter(Boolean) as SQL[];
   return real.length ? and(...real) : undefined;
 }
@@ -170,11 +187,12 @@ function duplicate(def: TableDef, key: unknown) {
 }
 
 /** A lookup must point at an existing, unblocked record, like a TableRelation in Business Central. */
-async function checkRelation(tx: Db, f: FieldDef, value: FieldValue) {
-  if (f.type !== "lookup" || !f.relation || !value) return;
-  const relDef = tables[f.relation.table];
-  const relT = physical[f.relation.table];
-  const [rel] = await tx.select().from(relT).where(eq(column(relT, f.relation.field), String(value)));
+async function checkRelation(tx: Db, f: FieldDef, value: FieldValue, row: Record<string, unknown>) {
+  const relation = relationFor(f, row);
+  if (f.type !== "lookup" || !relation || !value) return;
+  const relDef = tables[relation.table];
+  const relT = physical[relation.table];
+  const [rel] = await tx.select().from(relT).where(eq(column(relT, relation.field), String(value)));
   if (!rel) throw new UserError(`${relDef.caption} ${value} does not exist.`, 400, f.name);
   if (relDef.blockedField && (rel as Row)[relDef.blockedField]) {
     throw new UserError(`${relDef.caption} ${value} is blocked and cannot be used.`, 400, f.name);
@@ -200,7 +218,7 @@ export async function insertRecord(user: SessionUser, tableId: string, values: R
     return await db.transaction(async (rawTx) => {
       const tx = rawTx as unknown as Db;
       const ctx: HookCtx = { tx, user };
-      for (const f of def.fields) await checkRelation(tx, f, clean[f.name] ?? null);
+      for (const f of def.fields) await checkRelation(tx, f, clean[f.name] ?? null, clean);
       await h.beforeInsert?.(ctx, clean);
       const [row] = (await tx.insert(t).values(clean).returning()) as Row[];
       await h.afterInsert?.(ctx, row);
@@ -231,11 +249,12 @@ export async function modifyRecord(user: SessionUser, tableId: string, id: strin
     return await db.transaction(async (rawTx) => {
       const tx = rawTx as unknown as Db;
       const old = await fetchRow(tx, user, def, t, id);
-      if (!fieldWritable(user.role, def, f, isOwnRecord(user, def, old))) {
+      if (!fieldWritable(user.role, def, f, isOwnRecord(user, def, old), old)) {
+        if (!isUnlocked(def, old)) throw new UserError(`${def.caption} ${asText(old[def.keyField])} is ${asText(old[def.lock!.field])} and can no longer be changed.`, 409, field);
         throw new UserError(`You do not have permission to change ${f.caption}.`, 403, field);
       }
       if (asText(old[field]) === asText(r.value)) return project(user, def, old);
-      await checkRelation(tx, f, r.value);
+      await checkRelation(tx, f, r.value, { ...old, [field]: r.value });
       const patch: Record<string, unknown> = { [field]: r.value, updatedAt: new Date() };
       const ctx: HookCtx = { tx, user };
       await h.beforeModify?.(ctx, old, field, r.value, patch);
@@ -283,4 +302,72 @@ export async function deleteRecord(user: SessionUser, tableId: string, id: strin
       userName: user.fullName,
     });
   });
+}
+
+/** Runs a process action such as Activate or Renew in one transaction, and records it in the change log. */
+export async function runAction(user: SessionUser, tableId: string, id: string, actionId: string, rawParams: Record<string, unknown>) {
+  const { def, t, h } = resolve(tableId);
+  requireRead(user, def);
+  const action = def.actions?.find((a) => a.id === actionId);
+  const run = h.actions?.[actionId];
+  if (!action || !run) throw new UserError(`${def.caption} has no action ${actionId}.`, 404);
+  if (!canRunAction(user.role, def, action)) throw new UserError(`You do not have permission to ${action.caption.toLowerCase()} ${def.caption.toLowerCase()}s.`, 403);
+  const params: Record<string, FieldValue> = {};
+  for (const p of action.params ?? []) {
+    const r = validateField(p, rawParams[p.name]);
+    if (r.error) throw new UserError(r.error, 400, p.name);
+    if (p.required && (r.value === null || r.value === "")) throw new UserError(`${p.caption} must have a value.`, 400, p.name);
+    params[p.name] = r.value;
+  }
+  const db = await getDb();
+  return db.transaction(async (rawTx) => {
+    const tx = rawTx as unknown as Db;
+    // Lock the row so two people cannot activate or renew the same record at once.
+    await tx.execute(sql`select 1 from ${t} where id = ${id} for update`);
+    const row = await fetchRow(tx, user, def, t, id);
+    if (!actionAvailable(action, row)) {
+      throw new UserError(`${action.caption} is not possible: ${def.caption.toLowerCase()} ${asText(row[def.keyField])} is ${asText(row.status)}.`, 409);
+    }
+    const result = await run({ tx, user }, row, params);
+    if (result.openId) {
+      const [made] = await tx.select().from(t).where(eq(column(t, "id"), result.openId));
+      if (made) {
+        await tx.insert(changeLogEntries).values({
+          tableId,
+          recordId: result.openId,
+          recordKey: asText((made as Row)[def.keyField]),
+          type: "Insert",
+          newValue: `${action.caption} of ${asText(row[def.keyField])}`,
+          userName: user.fullName,
+        });
+      }
+    }
+    await tx.insert(changeLogEntries).values({
+      tableId,
+      recordId: id,
+      recordKey: asText(row[def.keyField]),
+      type: "Action",
+      field: action.caption,
+      newValue: Object.values(params).map(asText).join(" · "),
+      userName: user.fullName,
+    });
+    const after = await fetchRow(tx, user, def, t, id);
+    return { record: project(user, def, after), openId: result.openId, message: result.message };
+  });
+}
+
+/**
+ * Checks that the user may reach a record's attachments: read needs the record in scope and the right to see
+ * restricted details (or their own record); write needs modify rights on the table.
+ */
+export async function assertAttachmentAccess(user: SessionUser, tableId: string, recordId: string, write: boolean) {
+  const { def, t } = resolve(tableId);
+  requireRead(user, def);
+  if (!def.attachments) throw new UserError(`${def.caption} records do not take attachments.`, 400);
+  const row = await fetchRow(await getDb(), user, def, t, recordId);
+  if (!attachmentsVisible(user.role, def, isOwnRecord(user, def, row))) {
+    throw new UserError(`You do not have permission to see the files of this ${def.caption.toLowerCase()}.`, 403);
+  }
+  if (write && !canWrite(user.role, def)) throw new UserError(`You do not have permission to change the files of this ${def.caption.toLowerCase()}.`, 403);
+  return { def, row, key: asText(row[def.keyField]) };
 }

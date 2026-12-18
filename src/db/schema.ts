@@ -93,6 +93,74 @@ export const sessions = pgTable(
   (t) => [index("sessions_user_idx").on(t.userId)],
 );
 
+export const contractors = pgTable("contractors", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  no: varchar("no", { length: 20 }).notNull().unique(),
+  name: varchar("name", { length: 120 }).notNull().default(""),
+  kind: varchar("kind", { length: 20 }).notNull().default("company"),
+  service: varchar("service", { length: 120 }).notNull().default(""),
+  departmentCode: varchar("department_code", { length: 20 }).notNull().default(""),
+  contactName: varchar("contact_name", { length: 100 }).notNull().default(""),
+  phone: varchar("phone", { length: 30 }).notNull().default(""),
+  email: varchar("email", { length: 120 }).notNull().default(""),
+  address: varchar("address", { length: 200 }).notNull().default(""),
+  tin: varchar("tin", { length: 20 }).notNull().default(""),
+  registrationNo: varchar("registration_no", { length: 40 }).notNull().default(""),
+  bankName: varchar("bank_name", { length: 100 }).notNull().default(""),
+  bankAccountNo: varchar("bank_account_no", { length: 30 }).notNull().default(""),
+  blocked: boolean("blocked").notNull().default(false),
+  ...audit,
+});
+
+export const contracts = pgTable(
+  "contracts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    no: varchar("no", { length: 20 }).notNull().unique(),
+    partyType: varchar("party_type", { length: 20 }).notNull().default("employee"),
+    partyNo: varchar("party_no", { length: 20 }).notNull().default(""),
+    partyName: varchar("party_name", { length: 160 }).notNull().default(""),
+    contractType: varchar("contract_type", { length: 20 }).notNull().default(""),
+    title: varchar("title", { length: 120 }).notNull().default(""),
+    departmentCode: varchar("department_code", { length: 20 }).notNull().default(""),
+    status: varchar("status", { length: 20 }).notNull().default("draft"),
+    startDate: date("start_date", { mode: "string" }),
+    endDate: date("end_date", { mode: "string" }),
+    noExpiry: boolean("no_expiry").notNull().default(false),
+    noticePeriodDays: integer("notice_period_days").notNull().default(30),
+    amount: integer("amount").notNull().default(0),
+    payBasis: varchar("pay_basis", { length: 20 }).notNull().default(""),
+    previousContractNo: varchar("previous_contract_no", { length: 20 }).notNull().default(""),
+    activatedAt: timestamp("activated_at", { withTimezone: true }),
+    terminationDate: date("termination_date", { mode: "string" }),
+    terminationReason: varchar("termination_reason", { length: 200 }).notNull().default(""),
+    ...audit,
+  },
+  (t) => [
+    index("contracts_party_idx").on(t.partyType, t.partyNo),
+    index("contracts_department_idx").on(t.departmentCode),
+    index("contracts_end_idx").on(t.status, t.endDate),
+  ],
+);
+
+/** Files attached to any record. The file itself lives in private storage under storageKey; never in a public folder. */
+export const attachments = pgTable(
+  "attachments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tableId: varchar("table_id", { length: 50 }).notNull(),
+    recordId: uuid("record_id").notNull(),
+    fileName: varchar("file_name", { length: 200 }).notNull(),
+    contentType: varchar("content_type", { length: 100 }).notNull(),
+    size: integer("size").notNull(),
+    sha256: varchar("sha256", { length: 64 }).notNull(),
+    storageKey: varchar("storage_key", { length: 100 }).notNull().unique(),
+    uploadedBy: varchar("uploaded_by", { length: 100 }).notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("attachments_record_idx").on(t.tableId, t.recordId)],
+);
+
 export const noSeries = pgTable("no_series", {
   id: uuid("id").primaryKey().defaultRandom(),
   code: varchar("code", { length: 20 }).notNull().unique(),

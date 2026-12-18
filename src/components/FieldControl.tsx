@@ -21,6 +21,7 @@ function toDraft(f: FieldDef, v: unknown) {
 /** A searchable pick list for a lookup field, like a TableRelation drop-down in Business Central. */
 function LookupInput({
   f,
+  relation,
   draft,
   editable,
   autoFocus,
@@ -29,6 +30,7 @@ function LookupInput({
   onCommit,
 }: {
   f: FieldDef;
+  relation: { table: string; field: string } | undefined;
   draft: string;
   editable: boolean;
   autoFocus?: boolean;
@@ -37,16 +39,16 @@ function LookupInput({
   onCommit: (v: string) => void;
 }) {
   const s = useStyles();
-  const rel = tables[f.relation!.table];
+  const rel = relation ? tables[relation.table] : undefined;
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState<string | null>(null);
-  const { data } = useList(rel.id, { q: typed ?? "", sort: rel.keyField, limit: 50 }, editable && open);
-  const descField = rel.descriptionField;
-  const blocked = rel.blockedField;
-  const rows = (data?.rows ?? []).filter((r) => !blocked || !r[blocked]);
+  const { data } = useList(rel?.id ?? "", { q: typed ?? "", sort: rel?.keyField, limit: 50 }, !!rel && editable && open);
+  const descField = rel?.descriptionField;
+  const blocked = rel?.blockedField;
+  const rows = (data?.rows ?? []).filter((r) => (!blocked || !r[blocked]) && r.status !== "terminated");
 
-  if (!editable) {
-    return <Input className={className} value={draft} readOnly appearance="filled-darker" />;
+  if (!editable || !rel) {
+    return <Input className={className} value={draft} readOnly appearance="filled-darker" placeholder={editable && !rel ? "Choose what the contract is with first" : undefined} />;
   }
   return (
     <Combobox
@@ -102,6 +104,7 @@ function LookupInput({
  */
 export function FieldControl({
   f,
+  relation,
   value,
   editable,
   autoFocus,
@@ -109,6 +112,8 @@ export function FieldControl({
   onSave,
 }: {
   f: FieldDef;
+  /** For lookups: the table it points at, which may depend on another field of the record. */
+  relation?: { table: string; field: string };
   value: unknown;
   editable: boolean;
   autoFocus?: boolean;
@@ -176,6 +181,7 @@ export function FieldControl({
     control = (
       <LookupInput
         f={f}
+        relation={relation}
         draft={draft as string}
         editable={editable}
         autoFocus={autoFocus}

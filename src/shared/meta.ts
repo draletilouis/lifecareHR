@@ -35,6 +35,10 @@ export interface FieldDef {
   options?: { value: string; caption: string }[];
   /** For lookup fields: the table and its key field the value must exist in. */
   relation?: { table: string; field: string };
+  /** A lookup whose target table depends on another field, e.g. Party No. points at employees or contractors. */
+  /** Worked out by the server (not stored), so it cannot be filtered or sorted on. */
+  computed?: boolean;
+  relationSwitch?: { field: string; cases: Record<string, { table: string; field: string }> };
   sensitivity?: Sensitivity;
 }
 
@@ -51,12 +55,32 @@ export interface TableDef {
   /** The key is taken from this number series when a record is created. */
   noSeries?: string;
   /** Fields that tie a record to an employee and a department, for "own records" and "my department" access. */
-  scope?: { employee?: string; department?: string };
+  /** employee: the field holding the employee no.; employeeWhen: extra conditions for a record to be that employee's (e.g. partyType = employee). */
+  scope?: { employee?: string; employeeWhen?: Record<string, string>; department?: string };
   /** Records with blocked = true cannot be picked in lookups. */
   blockedField?: string;
+  /** Document locking: fields can only change while `field` has one of the `editableIn` values (like a Released document). */
+  lock?: { field: string; editableIn: string[] };
+  /** Process actions on a record, e.g. Activate, Renew, Terminate. */
+  actions?: ActionDef[];
+  /** Files can be attached to records of this table. */
+  attachments?: boolean;
 }
 
-export type FactBoxKind = "recordDetails" | "changeLog" | "employmentHistory";
+export interface ActionDef {
+  id: string;
+  caption: string;
+  /** Short explanation shown in the confirmation dialog. */
+  description: string;
+  /** The action is offered only when these fields have one of these values. */
+  when?: Record<string, string[]>;
+  /** Values the user enters when running the action. */
+  params?: FieldDef[];
+  /** "insert" actions create a new record and need insert rights; others need modify rights. */
+  needs: "modify" | "insert";
+}
+
+export type FactBoxKind = "recordDetails" | "changeLog" | "employmentHistory" | "attachments" | "partyContracts";
 
 export interface ListPageDef {
   kind: "list";
@@ -99,6 +123,42 @@ export const ROLE_OPTIONS = [
   { value: "staff", caption: "Staff" },
 ];
 
+export const CONTRACTOR_KINDS = [
+  { value: "company", caption: "Company" },
+  { value: "individual", caption: "Individual" },
+];
+
+export const PARTY_TYPES = [
+  { value: "employee", caption: "Employee" },
+  { value: "contractor", caption: "Contractor" },
+];
+
+export const CONTRACT_TYPES = [
+  { value: "", caption: "" },
+  { value: "permanent", caption: "Permanent" },
+  { value: "fixed_term", caption: "Fixed-term" },
+  { value: "probation", caption: "Probation" },
+  { value: "internship", caption: "Internship" },
+  { value: "locum", caption: "Locum" },
+  { value: "consultancy", caption: "Consultancy" },
+  { value: "service", caption: "Service agreement" },
+];
+
+export const CONTRACT_STATUS = [
+  { value: "draft", caption: "Draft" },
+  { value: "active", caption: "Active" },
+  { value: "renewed", caption: "Renewed" },
+  { value: "terminated", caption: "Terminated" },
+];
+
+export const PAY_BASIS = [
+  { value: "", caption: "" },
+  { value: "month", caption: "Per month" },
+  { value: "day", caption: "Per day" },
+  { value: "session", caption: "Per session" },
+  { value: "total", caption: "Contract total" },
+];
+
 export const tables: Record<string, TableDef> = {
   departments: {
     id: "departments",
@@ -121,6 +181,7 @@ export const tables: Record<string, TableDef> = {
     descriptionField: "fullName",
     noSeries: "EMP",
     scope: { employee: "no", department: "departmentCode" },
+    attachments: true,
     fields: [
       { name: "no", caption: "No.", type: "code", maxLength: 20, editable: false, width: 100 },
       { name: "firstName", caption: "First name", type: "text", maxLength: 50, required: true },
@@ -198,6 +259,102 @@ export const tables: Record<string, TableDef> = {
       ...systemFields,
     ],
   },
+  contractors: {
+    id: "contractors",
+    caption: "Contractor",
+    keyField: "no",
+    descriptionField: "name",
+    noSeries: "CON",
+    blockedField: "blocked",
+    attachments: true,
+    scope: { department: "departmentCode" },
+    fields: [
+      { name: "no", caption: "No.", type: "code", maxLength: 20, editable: false, width: 100 },
+      { name: "name", caption: "Name", type: "text", maxLength: 120, required: true, width: 240 },
+      { name: "kind", caption: "Type", type: "option", options: CONTRACTOR_KINDS, width: 110 },
+      { name: "service", caption: "Service provided", type: "text", maxLength: 120, width: 200 },
+      { name: "departmentCode", caption: "Department", type: "lookup", relation: { table: "departments", field: "code" }, maxLength: 20, width: 110 },
+      { name: "contactName", caption: "Contact person", type: "text", maxLength: 100, width: 160 },
+      { name: "phone", caption: "Phone", type: "phone", maxLength: 30, width: 140 },
+      { name: "email", caption: "Email", type: "email", maxLength: 120, width: 200 },
+      { name: "address", caption: "Address", type: "text", maxLength: 200 },
+      { name: "tin", caption: "TIN", type: "code", maxLength: 20, sensitivity: "restricted" },
+      { name: "registrationNo", caption: "Registration / licence no.", type: "code", maxLength: 40 },
+      { name: "bankName", caption: "Bank", type: "text", maxLength: 100, sensitivity: "restricted" },
+      { name: "bankAccountNo", caption: "Bank account no.", type: "code", maxLength: 30, sensitivity: "restricted" },
+      { name: "blocked", caption: "Blocked", type: "boolean", width: 90 },
+      ...systemFields,
+    ],
+  },
+  contracts: {
+    id: "contracts",
+    caption: "Contract",
+    keyField: "no",
+    descriptionField: "partyName",
+    noSeries: "CTR",
+    attachments: true,
+    scope: { employee: "partyNo", employeeWhen: { partyType: "employee" }, department: "departmentCode" },
+    lock: { field: "status", editableIn: ["draft"] },
+    fields: [
+      { name: "no", caption: "No.", type: "code", maxLength: 20, editable: false, width: 120 },
+      { name: "partyType", caption: "Contract with", type: "option", options: PARTY_TYPES, required: true, width: 120 },
+      {
+        name: "partyNo",
+        caption: "Party no.",
+        type: "lookup",
+        maxLength: 20,
+        width: 110,
+        relationSwitch: {
+          field: "partyType",
+          cases: { employee: { table: "employees", field: "no" }, contractor: { table: "contractors", field: "no" } },
+        },
+      },
+      { name: "partyName", caption: "Name", type: "text", editable: false, width: 200 },
+      { name: "contractType", caption: "Contract type", type: "option", options: CONTRACT_TYPES, width: 150 },
+      { name: "title", caption: "Position / service", type: "text", maxLength: 120, width: 200 },
+      { name: "departmentCode", caption: "Department", type: "lookup", relation: { table: "departments", field: "code" }, maxLength: 20, width: 110 },
+      { name: "status", caption: "Status", type: "option", options: CONTRACT_STATUS, editable: false, width: 110 },
+      { name: "startDate", caption: "Start date", type: "date", width: 120 },
+      { name: "endDate", caption: "End date", type: "date", width: 120 },
+      { name: "noExpiry", caption: "No end date", type: "boolean", width: 100 },
+      { name: "expiry", caption: "Expiry", type: "text", editable: false, computed: true, width: 160 },
+      { name: "noticePeriodDays", caption: "Notice period (days)", type: "integer", min: 0, max: 365 },
+      { name: "amount", caption: "Pay / fee (UGX)", type: "integer", min: 0, max: 1_000_000_000, sensitivity: "restricted" },
+      { name: "payBasis", caption: "Paid", type: "option", options: PAY_BASIS, sensitivity: "restricted" },
+      { name: "previousContractNo", caption: "Renews contract", type: "code", editable: false, width: 120 },
+      { name: "activatedAt", caption: "Activated", type: "datetime", editable: false },
+      { name: "terminationDate", caption: "Termination date", type: "date", editable: false },
+      { name: "terminationReason", caption: "Termination reason", type: "text", editable: false },
+      ...systemFields,
+    ],
+    actions: [
+      {
+        id: "activate",
+        caption: "Activate",
+        description: "The contract becomes active and can no longer be edited. If it renews an earlier contract, that one is marked Renewed.",
+        when: { status: ["draft"] },
+        needs: "modify",
+      },
+      {
+        id: "renew",
+        caption: "Renew",
+        description: "A new draft contract is created for the same party, starting the day after this one ends. This contract stays active until the new one is activated.",
+        when: { status: ["active"] },
+        needs: "insert",
+      },
+      {
+        id: "terminate",
+        caption: "Terminate",
+        description: "The contract ends early. Record the last day and the reason.",
+        when: { status: ["active"] },
+        needs: "modify",
+        params: [
+          { name: "terminationDate", caption: "Last day", type: "date", required: true },
+          { name: "terminationReason", caption: "Reason", type: "text", maxLength: 200, required: true },
+        ],
+      },
+    ],
+  },
   noSeries: {
     id: "noSeries",
     caption: "No. Series",
@@ -258,7 +415,54 @@ export const pages: Record<string, PageDef> = {
       { caption: "Identity", fields: ["birthDate", "gender", "nationalId"] },
       { caption: "Payments", fields: ["bankName", "bankAccountNo"] },
     ],
-    factboxes: ["employmentHistory", "recordDetails", "changeLog"],
+    factboxes: ["partyContracts", "employmentHistory", "attachments", "recordDetails", "changeLog"],
+  },
+  contracts: {
+    kind: "list",
+    id: "contracts",
+    caption: "Contracts",
+    table: "contracts",
+    columns: ["no", "partyType", "partyNo", "partyName", "contractType", "title", "status", "startDate", "endDate", "expiry"],
+    cardPage: "contract",
+    factboxes: ["attachments", "recordDetails"],
+    defaultSort: { field: "no", dir: "desc" },
+  },
+  contract: {
+    kind: "card",
+    id: "contract",
+    caption: "Contract",
+    table: "contracts",
+    listPage: "contracts",
+    groups: [
+      { caption: "General", fields: ["no", "partyType", "partyNo", "partyName", "contractType", "title", "departmentCode", "status"] },
+      { caption: "Period", fields: ["startDate", "endDate", "noExpiry", "expiry", "noticePeriodDays"] },
+      { caption: "Pay", fields: ["amount", "payBasis"] },
+      { caption: "History", fields: ["previousContractNo", "activatedAt", "terminationDate", "terminationReason"] },
+    ],
+    factboxes: ["attachments", "partyContracts", "recordDetails", "changeLog"],
+  },
+  contractors: {
+    kind: "list",
+    id: "contractors",
+    caption: "Contractors",
+    table: "contractors",
+    columns: ["no", "name", "kind", "service", "departmentCode", "contactName", "phone", "blocked"],
+    cardPage: "contractor",
+    factboxes: ["partyContracts", "recordDetails"],
+    defaultSort: { field: "no", dir: "asc" },
+  },
+  contractor: {
+    kind: "card",
+    id: "contractor",
+    caption: "Contractor Card",
+    table: "contractors",
+    listPage: "contractors",
+    groups: [
+      { caption: "General", fields: ["no", "name", "kind", "service", "departmentCode", "blocked"] },
+      { caption: "Contact", fields: ["contactName", "phone", "email", "address"] },
+      { caption: "Registration and payment", fields: ["registrationNo", "tin", "bankName", "bankAccountNo"] },
+    ],
+    factboxes: ["partyContracts", "attachments", "recordDetails", "changeLog"],
   },
   "employment-history": {
     kind: "list",
@@ -364,10 +568,34 @@ export interface CueDef {
   filters?: Record<string, string>;
 }
 
+export interface NavItem {
+  caption: string;
+  page: string;
+  /** Extra address parameters, e.g. list filters. */
+  query?: Record<string, string>;
+}
+
+/**
+ * A work area in the top navigation. Its items are its daily pages (the first opens when the area is clicked);
+ * setup and reports appear in the second row while you work in the area. An area with one item is a plain link.
+ */
+export interface AreaDef {
+  caption: string;
+  items: NavItem[];
+  setup?: NavItem[];
+  reports?: NavItem[];
+}
+
+export function navHref(i: NavItem) {
+  const q = i.query ? `?${new URLSearchParams(i.query)}` : "";
+  return `/p/${i.page}${q}`;
+}
+
 export interface RoleDef {
   id: RoleId;
   caption: string;
-  nav: { caption: string; page: string }[];
+  /** Navigation areas, like the menus at the top of a Business Central Role Center. */
+  areas: AreaDef[];
   cues: { group: string; items: CueDef[] }[];
   actions: { caption: string; page: string; newRecord?: boolean }[];
 }
@@ -376,12 +604,37 @@ export const roles: Record<RoleId, RoleDef> = {
   admin: {
     id: "admin",
     caption: "Administrator",
-    nav: [
-      { caption: "Employees", page: "employees" },
-      { caption: "Departments", page: "departments" },
-      { caption: "Users", page: "users" },
-      { caption: "No. Series", page: "no-series" },
-      { caption: "Change Log", page: "change-log" },
+    areas: [
+      {
+        caption: "People",
+        items: [
+          { caption: "Employees", page: "employees" },
+          { caption: "Employment History", page: "employment-history" },
+        ],
+        setup: [
+          { caption: "Departments", page: "departments" },
+          { caption: "No. Series", page: "no-series" },
+        ],
+        reports: [{ caption: "Change Log", page: "change-log" }],
+      },
+      {
+        caption: "Contracts",
+        items: [
+          { caption: "Contracts", page: "contracts" },
+          { caption: "Contractors", page: "contractors" },
+        ],
+        reports: [
+          { caption: "Expiring in 30 days", page: "contracts", query: { "f.status": "active", "f.endDate": "next30" } },
+          { caption: "Expired, not renewed", page: "contracts", query: { "f.status": "active", "f.endDate": "past" } },
+          { caption: "Change Log", page: "change-log", query: { "f.tableId": "contracts" } },
+        ],
+      },
+      {
+        caption: "Administration",
+        items: [{ caption: "Users", page: "users" }],
+        setup: [{ caption: "No. Series", page: "no-series" }],
+        reports: [{ caption: "Change Log", page: "change-log" }],
+      },
     ],
     cues: [
       {
@@ -389,6 +642,14 @@ export const roles: Record<RoleId, RoleDef> = {
         items: [
           { caption: "Active employees", page: "employees", filters: { status: "active" } },
           { caption: "Suspended", page: "employees", filters: { status: "suspended" } },
+        ],
+      },
+      {
+        group: "Contracts",
+        items: [
+          { caption: "Expiring in 30 days", page: "contracts", filters: { status: "active", endDate: "next30" } },
+          { caption: "Expired, not renewed", page: "contracts", filters: { status: "active", endDate: "past" } },
+          { caption: "Drafts", page: "contracts", filters: { status: "draft" } },
         ],
       },
       {
@@ -402,6 +663,7 @@ export const roles: Record<RoleId, RoleDef> = {
     ],
     actions: [
       { caption: "New employee", page: "employee", newRecord: true },
+      { caption: "New contract", page: "contract", newRecord: true },
       { caption: "New user", page: "user", newRecord: true },
       { caption: "Departments", page: "departments" },
     ],
@@ -409,11 +671,31 @@ export const roles: Record<RoleId, RoleDef> = {
   hr: {
     id: "hr",
     caption: "HR Officer",
-    nav: [
-      { caption: "Employees", page: "employees" },
-      { caption: "Employment History", page: "employment-history" },
-      { caption: "Departments", page: "departments" },
-      { caption: "Change Log", page: "change-log" },
+    areas: [
+      {
+        caption: "People",
+        items: [
+          { caption: "Employees", page: "employees" },
+          { caption: "Employment History", page: "employment-history" },
+        ],
+        setup: [
+          { caption: "Departments", page: "departments" },
+          { caption: "No. Series", page: "no-series" },
+        ],
+        reports: [{ caption: "Change Log", page: "change-log" }],
+      },
+      {
+        caption: "Contracts",
+        items: [
+          { caption: "Contracts", page: "contracts" },
+          { caption: "Contractors", page: "contractors" },
+        ],
+        reports: [
+          { caption: "Expiring in 30 days", page: "contracts", query: { "f.status": "active", "f.endDate": "next30" } },
+          { caption: "Expired, not renewed", page: "contracts", query: { "f.status": "active", "f.endDate": "past" } },
+          { caption: "Change Log", page: "change-log", query: { "f.tableId": "contracts" } },
+        ],
+      },
     ],
     cues: [
       {
@@ -422,6 +704,14 @@ export const roles: Record<RoleId, RoleDef> = {
           { caption: "Active employees", page: "employees", filters: { status: "active" } },
           { caption: "Suspended", page: "employees", filters: { status: "suspended" } },
           { caption: "Terminated", page: "employees", filters: { status: "terminated" } },
+        ],
+      },
+      {
+        group: "Contracts",
+        items: [
+          { caption: "Expiring in 30 days", page: "contracts", filters: { status: "active", endDate: "next30" } },
+          { caption: "Expired, not renewed", page: "contracts", filters: { status: "active", endDate: "past" } },
+          { caption: "Drafts", page: "contracts", filters: { status: "draft" } },
         ],
       },
       {
@@ -434,29 +724,43 @@ export const roles: Record<RoleId, RoleDef> = {
     ],
     actions: [
       { caption: "New employee", page: "employee", newRecord: true },
-      { caption: "Employment history", page: "employment-history" },
+      { caption: "New contract", page: "contract", newRecord: true },
+      { caption: "New contractor", page: "contractor", newRecord: true },
     ],
   },
   head: {
     id: "head",
     caption: "Department Head",
-    nav: [
-      { caption: "My team", page: "employees" },
-      { caption: "Departments", page: "departments" },
+    areas: [
+      { caption: "My team", items: [{ caption: "My team", page: "employees" }] },
+      { caption: "Team contracts", items: [{ caption: "Team contracts", page: "contracts" }] },
+      { caption: "Contractors", items: [{ caption: "Contractors", page: "contractors" }] },
+      { caption: "Departments", items: [{ caption: "Departments", page: "departments" }] },
     ],
-    cues: [{ group: "My team", items: [{ caption: "Active staff", page: "employees", filters: { status: "active" } }] }],
+    cues: [
+      {
+        group: "My team",
+        items: [
+          { caption: "Active staff", page: "employees", filters: { status: "active" } },
+          { caption: "Contracts expiring in 30 days", page: "contracts", filters: { status: "active", endDate: "next30" } },
+          { caption: "Expired, not renewed", page: "contracts", filters: { status: "active", endDate: "past" } },
+        ],
+      },
+    ],
     actions: [{ caption: "My team", page: "employees" }],
   },
   staff: {
     id: "staff",
     caption: "Staff",
-    nav: [
-      { caption: "My record", page: "employees" },
-      { caption: "My history", page: "employment-history" },
+    areas: [
+      { caption: "My record", items: [{ caption: "My record", page: "employees" }] },
+      { caption: "My contracts", items: [{ caption: "My contracts", page: "contracts" }] },
+      { caption: "My history", items: [{ caption: "My history", page: "employment-history" }] },
     ],
     cues: [],
     actions: [
       { caption: "My record", page: "employees" },
+      { caption: "My contracts", page: "contracts" },
       { caption: "My employment history", page: "employment-history" },
     ],
   },
@@ -481,6 +785,8 @@ export const permissionSets: Record<RoleId, Record<string, TablePermission>> = {
   admin: {
     employees: { access: "RIMD" },
     employmentHistory: { access: "R" },
+    contracts: { access: "RIMD" },
+    contractors: { access: "RIMD" },
     departments: { access: "RIMD" },
     users: { access: "RIMD" },
     noSeries: { access: "RIMD" },
@@ -489,17 +795,22 @@ export const permissionSets: Record<RoleId, Record<string, TablePermission>> = {
   hr: {
     employees: { access: "RIM" },
     employmentHistory: { access: "R" },
+    contracts: { access: "RIMD" }, // only drafts can be deleted (see hooks)
+    contractors: { access: "RIM" },
     departments: { access: "RIMD" },
     noSeries: { access: "R" },
     changeLog: { access: "R" },
   },
   head: {
     employees: { access: "R", scope: "department", hide: ["personal", "restricted"], selfEdit: ["personal"] },
+    contracts: { access: "R", scope: "department", hide: ["restricted"] },
+    contractors: { access: "R", scope: "department", hide: ["restricted"] },
     departments: { access: "R" },
   },
   staff: {
     employees: { access: "R", scope: "self", selfEdit: ["personal"] },
     employmentHistory: { access: "R", scope: "self" },
+    contracts: { access: "R", scope: "self" },
   },
 };
 
@@ -532,9 +843,39 @@ export function fieldVisible(role: RoleId, table: TableDef, f: FieldDef, ownReco
   return !p.hide?.includes(f.sensitivity);
 }
 
+/** Is the record in a state where its fields may change (e.g. a contract still in Draft)? */
+export function isUnlocked(table: TableDef, row: Record<string, unknown> | undefined) {
+  if (!table.lock || !row) return true;
+  return table.lock.editableIn.includes(String(row[table.lock.field] ?? ""));
+}
+
+export function actionAvailable(a: ActionDef, row: Record<string, unknown> | undefined) {
+  if (!row) return false;
+  return Object.entries(a.when ?? {}).every(([k, vals]) => vals.includes(String(row[k] ?? "")));
+}
+
+export function canRunAction(role: RoleId, table: TableDef, a: ActionDef) {
+  return a.needs === "insert" ? canInsert(role, table) : canWrite(role, table);
+}
+
+/** The table and key a lookup points at for this record. */
+export function relationFor(f: FieldDef, row: Record<string, unknown> | undefined) {
+  if (f.relation) return f.relation;
+  if (f.relationSwitch) return f.relationSwitch.cases[String(row?.[f.relationSwitch.field] ?? "")];
+  return undefined;
+}
+
+/** Attachments of this table are visible to this user on this record. Hidden when the role may not see restricted fields. */
+export function attachmentsVisible(role: RoleId, table: TableDef, ownRecord: boolean) {
+  const p = permissionFor(role, table.id);
+  if (!p || !table.attachments) return false;
+  return ownRecord || !p.hide?.includes("restricted");
+}
+
 /** May this user change this field on this record? */
-export function fieldWritable(role: RoleId, table: TableDef, f: FieldDef, ownRecord: boolean) {
+export function fieldWritable(role: RoleId, table: TableDef, f: FieldDef, ownRecord: boolean, row?: Record<string, unknown>) {
   if (!isEditable(table, f)) return false;
+  if (row && !isUnlocked(table, row)) return false;
   if (canWrite(role, table)) return true;
   const p = permissionFor(role, table.id);
   return ownRecord && !!f.sensitivity && !!p?.selfEdit?.includes(f.sensitivity);
@@ -542,7 +883,8 @@ export function fieldWritable(role: RoleId, table: TableDef, f: FieldDef, ownRec
 
 export function isOwnRecord(user: Pick<SessionUser, "employeeNo">, table: TableDef, row: Record<string, unknown> | undefined) {
   const field = table.scope?.employee;
-  return !!(field && row && user.employeeNo && row[field] === user.employeeNo);
+  if (!field || !row || !user.employeeNo || row[field] !== user.employeeNo) return false;
+  return Object.entries(table.scope?.employeeWhen ?? {}).every(([k, v]) => row[k] === v);
 }
 
 export function fieldOf(table: TableDef, name: string): FieldDef {

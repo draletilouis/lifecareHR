@@ -1,7 +1,6 @@
 "use client";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, Suspense, useContext, useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import {
   Avatar,
   Button,
@@ -14,15 +13,15 @@ import {
   MenuList,
   MenuPopover,
   MenuTrigger,
-  mergeClasses,
   tokens,
   Tooltip,
 } from "@fluentui/react-components";
-import { Search20Regular, Home20Regular, Key20Regular, SignOut20Regular } from "@fluentui/react-icons";
+import { Search20Regular, Key20Regular, SignOut20Regular } from "@fluentui/react-icons";
 import { useQueryClient } from "@tanstack/react-query";
-import { pages, roles, type RoleDef, type SessionUser } from "@/shared/meta";
+import { roles, type RoleDef, type SessionUser } from "@/shared/meta";
 import { auth } from "@/lib/api";
 import { TellMe } from "./TellMe";
+import { NavBar } from "./NavBar";
 import { ChangePasswordDialog } from "./PasswordDialogs";
 
 const UserContext = createContext<SessionUser | null>(null);
@@ -56,44 +55,12 @@ const useStyles = makeStyles({
   company: { color: "#B9D9DC", fontSize: tokens.fontSizeBase200 },
   spacer: { flexGrow: 1 },
   headerButton: { color: "#fff", ":hover": { color: "#fff", backgroundColor: "rgba(255,255,255,0.12)" } },
-  nav: {
-    display: "flex",
-    alignItems: "stretch",
-    gap: "4px",
-    height: "40px",
-    padding: "0 16px",
-    backgroundColor: tokens.colorNeutralBackground1,
-    borderBottom: `1px solid ${tokens.colorNeutralStroke2}`,
-    flexShrink: 0,
-    overflowX: "auto",
-  },
-  navLink: {
-    display: "flex",
-    alignItems: "center",
-    gap: "6px",
-    padding: "0 10px",
-    color: tokens.colorNeutralForeground2,
-    textDecorationLine: "none",
-    fontSize: tokens.fontSizeBase300,
-    borderBottom: "2px solid transparent",
-    whiteSpace: "nowrap",
-    ":hover": { color: tokens.colorNeutralForeground1, backgroundColor: tokens.colorNeutralBackground1Hover },
-  },
-  navActive: { color: tokens.colorBrandForeground1, borderBottomColor: tokens.colorBrandStroke1, fontWeight: tokens.fontWeightSemibold },
   main: { flexGrow: 1, overflow: "auto", minHeight: 0 },
 });
-
-// A card page belongs to the section of its list page.
-function isInSection(active: string, navPage: string) {
-  if (active === navPage) return true;
-  const p = pages[active];
-  return p?.kind === "card" && p.listPage === navPage;
-}
 
 export function AppShell({ user, children }: { user: SessionUser; children: React.ReactNode }) {
   const s = useStyles();
   const role = roles[user.role];
-  const pathname = usePathname();
   const qc = useQueryClient();
   const [tellMeOpen, setTellMeOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
@@ -114,8 +81,6 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
     qc.clear();
     window.location.href = "/signin";
   }
-
-  const activePage = pathname.startsWith("/p/") ? pathname.split("/")[2] : "";
 
   return (
     <UserContext.Provider value={user}>
@@ -153,16 +118,9 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
             </MenuPopover>
           </Menu>
         </header>
-        <nav className={s.nav} aria-label="Main">
-          <Link href="/" className={mergeClasses(s.navLink, pathname === "/" && s.navActive)}>
-            <Home20Regular /> Home
-          </Link>
-          {role.nav.map((n) => (
-            <Link key={n.caption} href={`/p/${n.page}`} className={mergeClasses(s.navLink, isInSection(activePage, n.page) && s.navActive)}>
-              {n.caption}
-            </Link>
-          ))}
-        </nav>
+        <Suspense fallback={null}>
+          <NavBar role={role} />
+        </Suspense>
         <main className={s.main}>{children}</main>
       </div>
       <TellMe open={tellMeOpen} onOpenChange={setTellMeOpen} />

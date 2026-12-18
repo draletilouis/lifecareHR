@@ -117,6 +117,68 @@ export function useDelete(table: string) {
   });
 }
 
+/** Runs a process action such as Activate or Renew. */
+export function useAction(table: string, id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { action: string; params?: Record<string, unknown> }) =>
+      request<{ record: Row; openId?: string; message?: string }>(`/api/t/${table}/${id}/actions/${v.action}`, {
+        method: "POST",
+        body: JSON.stringify({ params: v.params ?? {} }),
+      }),
+    onSuccess: (r) => {
+      qc.setQueryData(["record", table, id], r.record);
+      qc.invalidateQueries({ queryKey: ["record"] });
+      invalidateTable(qc, table);
+    },
+  });
+}
+
+export interface AttachmentRow {
+  id: string;
+  fileName: string;
+  contentType: string;
+  size: number;
+  uploadedBy: string;
+  createdAt: string;
+}
+
+export function useAttachments(table: string, recordId: string, enabled = true) {
+  return useQuery({
+    queryKey: ["attachments", table, recordId],
+    queryFn: () => request<AttachmentRow[]>(`/api/attachments?${new URLSearchParams({ table, record: recordId })}`),
+    enabled,
+    retry: false,
+  });
+}
+
+export function useAttachmentChanges(table: string, recordId: string) {
+  const qc = useQueryClient();
+  const done = () => {
+    qc.invalidateQueries({ queryKey: ["attachments", table, recordId] });
+    invalidateTable(qc, table);
+  };
+  const upload = useMutation({
+    mutationFn: async (file: File) => {
+      const form = new FormData();
+      form.set("table", table);
+      form.set("record", recordId);
+      form.set("file", file);
+      const res = await fetch("/api/attachments", { method: "POST", body: form });
+      const body = await res.json().catch(() => ({}));
+      if (res.status === 401) window.location.href = "/signin";
+      if (!res.ok) throw new ApiError(body.error ?? res.statusText, res.status);
+      return body as { id: string; fileName: string };
+    },
+    onSuccess: done,
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) => request<{ ok: true }>(`/api/attachments/${id}`, { method: "DELETE" }),
+    onSuccess: done,
+  });
+  return { upload, remove };
+}
+
 export const auth = {
   signIn: (email: string, password: string) =>
     request<{ ok: true }>("/api/auth/signin", { method: "POST", body: JSON.stringify({ email, password }) }),

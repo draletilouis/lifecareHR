@@ -1,10 +1,11 @@
 "use client";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { Button, makeStyles, Text, tokens } from "@fluentui/react-components";
-import { PanelRightContract20Regular } from "@fluentui/react-icons";
-import { accessTo, fieldOf, tables, type FactBoxKind, type TableDef } from "@/shared/meta";
+import { PanelRightContract20Regular, Attach16Regular, Delete16Regular, ArrowDownload16Regular } from "@fluentui/react-icons";
+import { accessTo, attachmentsVisible, canWrite, fieldOf, isOwnRecord, tables, type FactBoxKind, type TableDef } from "@/shared/meta";
 import { displayValue } from "@/shared/validate";
-import { useList, type Row } from "@/lib/api";
+import { useAttachmentChanges, useAttachments, useList, type Row } from "@/lib/api";
 import { useUser } from "./AppShell";
 
 const useStyles = makeStyles({
@@ -24,6 +25,10 @@ const useStyles = makeStyles({
   entry: { fontSize: tokens.fontSizeBase200, padding: "4px 0", borderBottom: `1px dashed ${tokens.colorNeutralStroke3}` },
   muted: { color: tokens.colorNeutralForeground3, fontSize: tokens.fontSizeBase200 },
   link: { color: tokens.colorBrandForeground1, fontSize: tokens.fontSizeBase200 },
+  fileRow: { display: "flex", alignItems: "center", gap: "4px", fontSize: tokens.fontSizeBase200, padding: "3px 0", borderBottom: `1px dashed ${tokens.colorNeutralStroke3}` },
+  fileName: { flexGrow: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: tokens.colorBrandForeground1 },
+  error: { color: tokens.colorPaletteRedForeground1, fontSize: tokens.fontSizeBase200, display: "block", marginTop: "4px" },
+  badge: { fontSize: tokens.fontSizeBase100, color: tokens.colorNeutralForeground3 },
 });
 
 function RecordDetails({ table, row }: { table: TableDef; row: Row }) {
@@ -111,6 +116,141 @@ function EmploymentHistory({ row }: { row: Row }) {
   );
 }
 
+function fileSize(n: number) {
+  return n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/** Signed contracts, certificates and other documents kept with the record. */
+function Attachments({ table, row }: { table: TableDef; row: Row }) {
+  const s = useStyles();
+  const user = useUser();
+  const mayChange = canWrite(user.role, table);
+  const { data, error } = useAttachments(table.id, row.id);
+  const { upload, remove } = useAttachmentChanges(table.id, row.id);
+  const input = useRef<HTMLInputElement>(null);
+  const [problem, setProblem] = useState<string | undefined>();
+  const [confirmId, setConfirmId] = useState<string | undefined>();
+  const created = fieldOf(tables.changeLog, "createdAt");
+
+  async function onFile(file: File | undefined) {
+    if (!file) return;
+    setProblem(undefined);
+    if (file.size > 10 * 1024 * 1024) {
+      setProblem("Files can be at most 10 MB.");
+      return;
+    }
+    try {
+      await upload.mutateAsync(file);
+    } catch (e) {
+      setProblem((e as Error).message);
+    } finally {
+      if (input.current) input.current.value = "";
+    }
+  }
+
+  return (
+    <div className={s.box}>
+      <Text className={s.title}>Attachments{data?.length ? ` (${data.length})` : ""}</Text>
+      {error && <Text className={s.muted}>{(error as Error).message}</Text>}
+      {!data && !error && <Text className={s.muted}>Loading…</Text>}
+      {data?.length === 0 && <Text className={s.muted}>No files attached.</Text>}
+      {data?.map((a) => (
+        <div key={a.id} className={s.fileRow}>
+          <a className={s.fileName} href={`/api/attachments/${a.id}`} title={`${a.fileName} · ${fileSize(a.size)} · ${a.uploadedBy}, ${displayValue(created, a.createdAt)}`}>
+            {a.fileName}
+          </a>
+          <span className={s.badge}>{fileSize(a.size)}</span>
+          <Button as="a" href={`/api/attachments/${a.id}`} size="small" appearance="subtle" icon={<ArrowDownload16Regular />} aria-label={`Download ${a.fileName}`} />
+          {mayChange &&
+            (confirmId === a.id ? (
+              <Button
+                size="small"
+                appearance="primary"
+                disabled={remove.isPending}
+                onClick={async () => {
+                  try {
+                    await remove.mutateAsync(a.id);
+                  } catch (e) {
+                    setProblem((e as Error).message);
+                  }
+                  setConfirmId(undefined);
+                }}
+              >
+                Remove
+              </Button>
+            ) : (
+              <Button size="small" appearance="subtle" icon={<Delete16Regular />} aria-label={`Remove ${a.fileName}`} onClick={() => setConfirmId(a.id)} />
+            ))}
+        </div>
+      ))}
+      {mayChange && (
+        <>
+          <input
+            ref={input}
+            type="file"
+            hidden
+            accept=".pdf,.docx,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+            onChange={(e) => onFile(e.target.files?.[0])}
+          />
+          <Button
+            size="small"
+            appearance="subtle"
+            icon={<Attach16Regular />}
+            style={{ marginTop: "6px" }}
+            disabled={upload.isPending}
+            onClick={() => input.current?.click()}
+          >
+            {upload.isPending ? "Uploading…" : "Attach file"}
+          </Button>
+          <Text className={s.muted} block>
+            PDF, Word, JPEG or PNG, up to 10 MB.
+          </Text>
+        </>
+      )}
+      {problem && <Text className={s.error}>{problem}</Text>}
+    </div>
+  );
+}
+
+/** Contracts of the employee or contractor (on a contract: the party's other contracts). */
+function PartyContracts({ table, row }: { table: TableDef; row: Row }) {
+  const s = useStyles();
+  const party =
+    table.id === "employees"
+      ? { partyType: "employee", partyNo: String(row.no ?? "") }
+      : table.id === "contractors"
+        ? { partyType: "contractor", partyNo: String(row.no ?? "") }
+        : { partyType: String(row.partyType ?? ""), partyNo: String(row.partyNo ?? "") };
+  const { data } = useList("contracts", { filters: party, sort: "startDate", dir: "desc", limit: 6 }, !!party.partyNo);
+  const status = fieldOf(tables.contracts, "status");
+  const type = fieldOf(tables.contracts, "contractType");
+  const others = (data?.rows ?? []).filter((c) => c.id !== row.id);
+  return (
+    <div className={s.box}>
+      <Text className={s.title}>{table.id === "contracts" ? "Other contracts" : "Contracts"}</Text>
+      {!party.partyNo && <Text className={s.muted}>Choose who the contract is with.</Text>}
+      {party.partyNo && !data && <Text className={s.muted}>Loading…</Text>}
+      {data && others.length === 0 && <Text className={s.muted}>No {table.id === "contracts" ? "other " : ""}contracts.</Text>}
+      {others.map((c) => (
+        <div key={c.id} className={s.entry}>
+          <div>
+            <Link className={s.link} href={`/p/contract/${c.id}`}>
+              {String(c.no)}
+            </Link>{" "}
+            {displayValue(type, c.contractType)} · <b>{displayValue(status, c.status)}</b>
+          </div>
+          <div className={s.muted}>{String(c.expiry ?? "")}</div>
+        </div>
+      ))}
+      {data && data.total > 6 && (
+        <Link className={s.link} href={`/p/contracts?${new URLSearchParams({ "f.partyType": party.partyType, "f.partyNo": party.partyNo })}`}>
+          Show all {data.total} contracts
+        </Link>
+      )}
+    </div>
+  );
+}
+
 /** The FactBox pane to the right of a list or card, showing facts about the current record. */
 export function FactBoxPane({
   table,
@@ -125,7 +265,18 @@ export function FactBoxPane({
 }) {
   const s = useStyles();
   const user = useUser();
-  const visible = kinds.filter((k) => (k === "changeLog" ? accessTo(user.role, "changeLog") : k === "employmentHistory" ? accessTo(user.role, "employmentHistory") : true));
+  const own = isOwnRecord(user, table, row);
+  const visible = kinds.filter((k) =>
+    k === "changeLog"
+      ? accessTo(user.role, "changeLog")
+      : k === "employmentHistory"
+        ? accessTo(user.role, "employmentHistory")
+        : k === "partyContracts"
+          ? accessTo(user.role, "contracts")
+          : k === "attachments"
+            ? attachmentsVisible(user.role, table, own)
+            : true,
+  );
   return (
     <aside className={s.pane} aria-label="FactBox pane">
       <div className={s.paneHead}>
@@ -141,6 +292,10 @@ export function FactBoxPane({
             <RecordDetails key={k} table={table} row={row} />
           ) : k === "employmentHistory" ? (
             <EmploymentHistory key={k} row={row} />
+          ) : k === "attachments" ? (
+            <Attachments key={`${k}-${row.id}`} table={table} row={row} />
+          ) : k === "partyContracts" ? (
+            <PartyContracts key={k} table={table} row={row} />
           ) : (
             <ChangeLog key={k} table={table} row={row} />
           ),

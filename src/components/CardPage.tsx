@@ -35,6 +35,11 @@ import {
 } from "@fluentui/react-icons";
 import {
   accessTo,
+  actionAvailable,
+  canRunAction,
+  isUnlocked,
+  relationFor,
+  type ActionDef,
   canDelete,
   canInsert,
   canWrite,
@@ -47,9 +52,9 @@ import {
   type CardPageDef,
 } from "@/shared/meta";
 import { SetPasswordDialog } from "./PasswordDialogs";
-import { Key20Regular } from "@fluentui/react-icons";
+import { Key20Regular, Play20Regular, ArrowRepeatAll20Regular, DismissCircle20Regular, LockClosed16Regular } from "@fluentui/react-icons";
 import { displayValue } from "@/shared/validate";
-import { useDelete, useInsert, useModify, useRecord } from "@/lib/api";
+import { useAction, useDelete, useInsert, useModify, useRecord } from "@/lib/api";
 import { TOASTER_ID } from "@/app/providers";
 import { ActionBar } from "./ActionBar";
 import { FactBoxPane } from "./FactBoxes";
@@ -94,6 +99,12 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
   const modify = useModify(table.id, id);
   const insert = useInsert(table.id);
   const del = useDelete(table.id);
+  const runAction = useAction(table.id, id);
+  const [actionOpen, setActionOpen] = useState<ActionDef | undefined>();
+  const [shownAction, setShownAction] = useState<ActionDef | undefined>();
+  if (actionOpen && actionOpen !== shownAction) setShownAction(actionOpen);
+  const [actionParams, setActionParams] = useState<Record<string, unknown>>({});
+  const [actionError, setActionError] = useState<string | undefined>();
   const [newValues, setNewValues] = useState<Record<string, unknown>>({});
   const [focusField] = useState(() => focusAfterCreate);
   useEffect(() => {
@@ -168,6 +179,24 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
     }
   }
 
+  async function doAction() {
+    if (!actionOpen) return;
+    try {
+      setActionError(undefined);
+      const r = await runAction.mutateAsync({ action: actionOpen.id, params: actionParams });
+      setActionOpen(undefined);
+      dispatchToast(
+        <Toast>
+          <ToastTitle>{r.message ?? `${actionOpen.caption} done.`}</ToastTitle>
+        </Toast>,
+        { intent: "success" },
+      );
+      if (r.openId) router.push(`/p/${page.id}/${r.openId}`);
+    } catch (e) {
+      setActionError((e as Error).message);
+    }
+  }
+
   if (!isNew && isLoading) {
     return (
       <div className={s.center}>
@@ -195,7 +224,24 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
   const visibleGroups = page.groups
     .map((g) => ({ caption: g.caption, fields: g.fields.map((n) => fieldOf(table, n)).filter((f) => fieldVisible(user.role, table, f, own)) }))
     .filter((g) => g.fields.length);
-  const anyWritable = visibleGroups.some((g) => g.fields.some((f) => fieldWritable(user.role, table, f, own)));
+  const anyWritable = visibleGroups.some((g) => g.fields.some((f) => fieldWritable(user.role, table, f, own, isNew ? undefined : row)));
+  const locked = !isNew && !isUnlocked(table, row);
+  const actionIcons: Record<string, React.ReactElement> = {
+    activate: <Play20Regular />,
+    renew: <ArrowRepeatAll20Regular />,
+    terminate: <DismissCircle20Regular />,
+  };
+  const processActions = (table.actions ?? []).map((a) => ({
+    key: a.id,
+    caption: a.caption,
+    icon: actionIcons[a.id],
+    onClick: () => {
+      setActionParams({});
+      setActionError(undefined);
+      setActionOpen(a);
+    },
+    hidden: isNew || !canRunAction(user.role, table, a) || !actionAvailable(a, row),
+  }));
 
   return (
     <div className={s.root}>
@@ -237,7 +283,13 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
                   <ErrorCircle16Regular color={tokens.colorPaletteRedForeground1} /> Not saved
                 </>
               )}
-              {save === "idle" && !anyWritable && "Read only"}
+              {save === "idle" && !anyWritable && (locked ? (
+                <>
+                  <LockClosed16Regular /> {displayValue(fieldOf(table, table.lock!.field), row?.[table.lock!.field])}, locked
+                </>
+              ) : (
+                "Read only"
+              ))}
             </span>
           </div>
           <ActionBar
@@ -245,8 +297,9 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
             groups={[
               [
                 { key: "new", caption: "New", icon: <Add20Regular />, onClick: () => router.push(`/p/${page.id}/new`), hidden: !mayInsert || isNew, shortcut: "Alt+N" },
-                { key: "delete", caption: "Delete", icon: <Delete20Regular />, onClick: () => setConfirmDelete(true), hidden: !mayDelete || isNew },
+                { key: "delete", caption: "Delete", icon: <Delete20Regular />, onClick: () => setConfirmDelete(true), hidden: !mayDelete || isNew || locked },
               ],
+              processActions,
               [
                 {
                   key: "password",
@@ -279,6 +332,14 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
               </MessageBarBody>
             </MessageBar>
           )}
+          {locked && canWrite(user.role, table) && (
+            <MessageBar intent="info" style={{ margin: "8px 0" }}>
+              <MessageBarBody>
+                This {table.caption.toLowerCase()} is {displayValue(fieldOf(table, table.lock!.field), row?.[table.lock!.field]).toLowerCase()} and can no longer be edited.
+                {(table.actions ?? []).some((a) => actionAvailable(a, row)) ? " Use the actions above to renew or end it." : ""}
+              </MessageBarBody>
+            </MessageBar>
+          )}
           <Accordion multiple collapsible openItems={openTabs} onToggle={(_e, d) => setOpenTabs(d.openItems as string[])}>
             {visibleGroups.map((g) => {
               const fields = g.fields;
@@ -300,11 +361,12 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
                     <div className={s.grid}>
                       {fields.map((f) => {
                         // A new record takes only its creating field until it exists.
-                        const editable = fieldWritable(user.role, table, f, own) && (!isNew || f.name === createField);
+                        const editable = fieldWritable(user.role, table, f, own, isNew ? undefined : row) && (!isNew || f.name === createField);
                         return (
                           <FieldControl
                             key={`${id}-${f.name}`}
                             f={f}
+                            relation={relationFor(f, record)}
                             value={record[f.name]}
                             editable={editable}
                             placeholder={isNew && f.name === table.keyField && table.noSeries ? "Assigned automatically" : undefined}
@@ -327,6 +389,39 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
       {table.id === "users" && row && (
         <SetPasswordDialog open={passwordOpen} onOpenChange={setPasswordOpen} userId={row.id} userLabel={String(row.email)} />
       )}
+      <Dialog open={!!actionOpen} onOpenChange={(_e, d) => !d.open && setActionOpen(undefined)}>
+        <DialogSurface>
+          <DialogBody>
+            <DialogTitle>
+              {shownAction?.caption} {table.caption.toLowerCase()} {String(key ?? "")}?
+            </DialogTitle>
+            <DialogContent>
+              <p style={{ marginTop: 0 }}>{shownAction?.description}</p>
+              {shownAction?.params?.map((f, i) => (
+                <FieldControl
+                  key={f.name}
+                  f={f}
+                  value={actionParams[f.name] ?? ""}
+                  editable
+                  autoFocus={i === 0}
+                  onSave={async (v) => setActionParams((p) => ({ ...p, [f.name]: v }))}
+                />
+              ))}
+              {actionError && (
+                <MessageBar intent="error" style={{ marginTop: "12px" }}>
+                  <MessageBarBody>{actionError}</MessageBarBody>
+                </MessageBar>
+              )}
+            </DialogContent>
+            <DialogActions>
+              <Button appearance="primary" onClick={doAction} disabled={runAction.isPending}>
+                {runAction.isPending ? "Working…" : shownAction?.caption}
+              </Button>
+              <Button onClick={() => setActionOpen(undefined)}>Cancel</Button>
+            </DialogActions>
+          </DialogBody>
+        </DialogSurface>
+      </Dialog>
       <Dialog open={confirmDelete} onOpenChange={(_e, d) => setConfirmDelete(d.open)}>
         <DialogSurface>
           <DialogBody>
