@@ -1,2 +1,2 @@
-/** The product's name, shown where no organisation is known yet. A placeholder until the name is decided. */
-export const productName = "Lefori HR";
+/** Shared name for the installed app, page titles and sign-in screen. */
+export const productName = "Lefori";
