@@ -1,11 +1,12 @@
 "use client";
 import { useState } from "react";
 import { Button, Field, Input, makeStyles, MessageBar, MessageBarBody, Text, tokens } from "@fluentui/react-components";
-import { LifecareMark } from "./LifecareMark";
+import { LeforiMark } from "./LeforiMark";
+import { productName } from "@/shared/product";
 import { auth } from "@/lib/api";
 
 const useStyles = makeStyles({
-  page: { minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", backgroundColor: "#0A3C42", padding: "16px" },
+  page: { minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", backgroundColor: "#1A3862", padding: "16px" },
   card: {
     width: "100%",
     maxWidth: "400px",
@@ -17,7 +18,9 @@ const useStyles = makeStyles({
     flexDirection: "column",
     gap: "16px",
   },
-  product: { display: "flex", alignItems: "center", gap: "10px", fontSize: tokens.fontSizeBase600, fontWeight: tokens.fontWeightSemibold },
+  product: { display: "flex", alignItems: "center", gap: "12px", fontSize: tokens.fontSizeBase600, fontWeight: tokens.fontWeightSemibold, lineHeight: tokens.lineHeightBase600 },
+  productName: { display: "block", fontSize: tokens.fontSizeBase300, lineHeight: tokens.lineHeightBase300, color: tokens.colorBrandForeground1 },
+  tagline: { color: tokens.colorNeutralForeground3, fontSize: tokens.fontSizeBase300, marginTop: "-8px" },
   local: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3, lineHeight: tokens.lineHeightBase300 },
 });
 
@@ -66,8 +69,10 @@ export function SignIn({ tenant, showLocalAccounts }: { tenant: SignInTenant | n
     <main className={s.page}>
       <form className={s.card} onSubmit={submit}>
         <Text as="h1" className={s.product}>
-          <LifecareMark /> {tenant?.name ?? "Sign in"}
+          <LeforiMark size={34} front="#4778BD" back="#1A3862" />
+          <span><span className={s.productName}>{productName}</span>{tenant?.name ?? "Sign in"}</span>
         </Text>
+        <Text className={s.tagline}>next starts here</Text>
         {!tenant && (
           <MessageBar intent="warning">
             <MessageBarBody>No organisation uses this web address. Check the address you were given.</MessageBarBody>

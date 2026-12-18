@@ -5,7 +5,7 @@ body {
 }
 
 body {
-  background: #f3f2f1;
+  background: #f4f6f9;
 }
 
 * {
@@ -21,14 +21,14 @@ body {
 .lc-attention {
   align-self: start;
   margin-top: 24px;
-  border-top: 3px solid #0e7c86;
+  border-top: 3px solid #1A3862;
   padding: 16px 20px;
   background: white;
-  box-shadow: 0 1px 5px #0a3c4218;
+  box-shadow: 0 1px 5px #0d1e3518;
 }
-.lc-attention h2 { font-size: 20px; margin: 0 0 18px; color: #0a3c42; }
+.lc-attention h2 { font-size: 20px; margin: 0 0 18px; color: #1A3862; }
 .lc-attention section + section { margin-top: 18px; }
-.lc-attention p { color: #526366; font-size: 13px; margin: 8px 0; }
+.lc-attention p { color: #5b6b80; font-size: 13px; margin: 8px 0; }
 .lc-group, .lc-task, .lc-view {
   display: flex;
   align-items: center;
@@ -36,14 +36,14 @@ body {
   gap: 12px;
   padding: 8px 0;
   text-decoration: none;
-  color: #0a656b;
-  border-bottom: 1px solid #e5eded;
+  color: #1A3862;
+  border-bottom: 1px solid #e3e8ef;
 }
 .lc-group { font-weight: 600; }
-.lc-task strong { color: #243c40; font-weight: 600; overflow-wrap: anywhere; }
-.lc-task small { display: block; color: #516468; }
-.lc-task time { font-size: 13px; color: #384f52; white-space: nowrap; }
-.lc-group:hover, .lc-task:hover { background: #edf8f7; }
+.lc-task strong { color: #1d2733; font-weight: 600; overflow-wrap: anywhere; }
+.lc-task small { display: block; color: #5b6b80; }
+.lc-task time { font-size: 13px; color: #3b4757; white-space: nowrap; }
+.lc-group:hover, .lc-task:hover { background: #EEF3FA; }
 .lc-group [data-deadline="past"], .lc-unsaved { color: #a52d38; }
 .lc-group [data-deadline="next30"] { color: #8b5107; }
 .lc-dashboard a[data-deadline="past"] { background: #ae3945; }
@@ -56,7 +56,7 @@ body {
 .lc-page h1 { line-height: 1.25; letter-spacing: -.35px; overflow-wrap: anywhere; }
 .lc-page aside .fui-Dropdown { min-width: 0; width: 100%; }
 .lc-view { flex-wrap: wrap; }
-.lc-view input[type="number"], .lc-add { border: 1px solid #9aa9aa; border-radius: 4px; padding: 5px; color: #164d51; background: white; }
+.lc-view input[type="number"], .lc-add { border: 1px solid #a3afbf; border-radius: 4px; padding: 5px; color: #1A3862; background: white; }
 .lc-view input[type="number"] { width: 82px; }
 .lc-add { width: 100%; }
 .lc-page [aria-label="Active filters"] { flex-wrap: wrap; }
@@ -66,7 +66,7 @@ body {
     inset: 0 0 0 auto;
     width: min(360px, 100%);
     z-index: 4;
-    box-shadow: -8px 0 24px #002f3630;
+    box-shadow: -8px 0 24px #0d1e3530;
   }
   .lc-page > aside[aria-label="Filter pane"] { left: 0; right: auto; }
   .lc-page > section[inert] { opacity: .55; }

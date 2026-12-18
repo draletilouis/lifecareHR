@@ -13,27 +13,27 @@ import {
 } from "@fluentui/react-components";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-// Lifecare teal, built as a Fluent brand ramp (80 is the primary colour).
-const lifecare: BrandVariants = {
-  10: "#020707",
-  20: "#062022",
-  30: "#08333A",
-  40: "#0A434B",
-  50: "#0B545E",
-  60: "#0C6570",
-  70: "#0D7079",
-  80: "#0E7C86",
-  90: "#2B8C95",
-  100: "#469CA4",
-  110: "#5FACB3",
-  120: "#78BBC1",
-  130: "#92CACF",
-  140: "#ACD8DC",
-  150: "#C6E6E9",
-  160: "#E1F3F4",
+// Lefori Blue (#1A3862, brand manual), built as a Fluent brand ramp (80 is the primary colour).
+const lefori: BrandVariants = {
+  10: "#03070D",
+  20: "#050B14",
+  30: "#091525",
+  40: "#0D1E35",
+  50: "#122745",
+  60: "#152E51",
+  70: "#17325A",
+  80: "#1A3862",
+  90: "#1F4170",
+  100: "#254C83",
+  110: "#2D5895",
+  120: "#3867A8",
+  130: "#4778BD",
+  140: "#81A2CF",
+  150: "#C0D2ED",
+  160: "#E2EBF9",
 };
 
-const theme = { ...createLightTheme(lifecare), fontFamilyBase: "'Segoe UI', 'Segoe UI Web (West European)', -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', sans-serif" };
+const theme = { ...createLightTheme(lefori), fontFamilyBase: "'Segoe UI', 'Segoe UI Web (West European)', -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', sans-serif" };
 
 export const TOASTER_ID = "app-toaster";
 
