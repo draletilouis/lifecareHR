@@ -4,6 +4,7 @@ import { mkdirSync } from "node:fs";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "./schema.ts";
 import { seed } from "./seed.ts";
+import { inTenant } from "./tenancy.ts";
 
 export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -52,4 +53,9 @@ export function getDb(): Promise<Db> {
     throw e;
   });
   return g.__lifecareDb;
+}
+
+/** Runs fn in a transaction limited to one tenant's rows. All tenant data access goes through here. */
+export async function withTenant<T>(tenantId: string, fn: (tx: Db) => Promise<T>): Promise<T> {
+  return inTenant(await getDb(), tenantId, fn);
 }

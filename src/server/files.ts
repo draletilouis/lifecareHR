@@ -3,7 +3,7 @@ import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { and, desc, eq } from "drizzle-orm";
-import { getDb, type Db } from "@/db/client";
+import { withTenant, type Db } from "@/db/client";
 import { attachments, changeLogEntries } from "@/db/schema";
 import type { SessionUser } from "@/shared/meta";
 import { UserError } from "./errors";
@@ -30,38 +30,39 @@ async function logFile(tx: Db, user: SessionUser, tableId: string, recordId: str
 }
 
 export async function listAttachments(user: SessionUser, tableId: string, recordId: string) {
-  await assertAttachmentAccess(user, tableId, recordId, false);
-  const db = await getDb();
-  return db
-    .select({
-      id: attachments.id,
-      fileName: attachments.fileName,
-      contentType: attachments.contentType,
-      size: attachments.size,
-      uploadedBy: attachments.uploadedBy,
-      createdAt: attachments.createdAt,
-    })
-    .from(attachments)
-    .where(and(eq(attachments.tableId, tableId), eq(attachments.recordId, recordId)))
-    .orderBy(desc(attachments.createdAt));
+  return withTenant(user.tenantId, async (db) => {
+    await assertAttachmentAccess(db, user, tableId, recordId, false);
+    return db
+      .select({
+        id: attachments.id,
+        fileName: attachments.fileName,
+        contentType: attachments.contentType,
+        size: attachments.size,
+        uploadedBy: attachments.uploadedBy,
+        createdAt: attachments.createdAt,
+      })
+      .from(attachments)
+      .where(and(eq(attachments.tableId, tableId), eq(attachments.recordId, recordId)))
+      .orderBy(desc(attachments.createdAt));
+  });
 }
 
 export async function addAttachment(user: SessionUser, tableId: string, recordId: string, file: File) {
-  const { key } = await assertAttachmentAccess(user, tableId, recordId, true);
+  await withTenant(user.tenantId, (db) => assertAttachmentAccess(db, user, tableId, recordId, true));
   if (file.size === 0) throw new UserError("The file is empty.");
   if (file.size > MAX_FILE_BYTES) throw new UserError("Files can be at most 10 MB.");
   const buf = Buffer.from(await file.arrayBuffer());
   const type = sniffType(buf, file.name);
   if (!type) throw new UserError("Only PDF, Word (.docx), JPEG and PNG files can be attached.");
-  const storageKey = randomUUID();
-  const dir = storageDir();
-  await mkdir(dir, { recursive: true });
-  const fullPath = path.join(dir, storageKey);
+  // Each tenant's files are kept in a folder of their own.
+  const storageKey = `${user.tenantId}/${randomUUID()}`;
+  const fullPath = path.join(storageDir(), storageKey);
+  await mkdir(path.dirname(fullPath), { recursive: true });
   await writeFile(fullPath, buf, { flag: "wx" });
   try {
-    const db = await getDb();
-    return await db.transaction(async (rawTx) => {
-      const tx = rawTx as unknown as Db;
+    return await withTenant(user.tenantId, async (tx) => {
+      // Checked again inside the transaction that writes, so the record cannot change in between.
+      const { key } = await assertAttachmentAccess(tx, user, tableId, recordId, true);
       const fileName = cleanFileName(file.name, type.ext);
       const [row] = await tx
         .insert(attachments)
@@ -85,17 +86,19 @@ export async function addAttachment(user: SessionUser, tableId: string, recordId
   }
 }
 
-async function findAttachment(id: string) {
+async function findAttachment(db: Db, id: string) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw new UserError("The file does not exist.", 404);
-  const db = await getDb();
   const [a] = await db.select().from(attachments).where(eq(attachments.id, id));
   if (!a) throw new UserError("The file does not exist.", 404);
   return a;
 }
 
 export async function readAttachment(user: SessionUser, id: string) {
-  const a = await findAttachment(id);
-  await assertAttachmentAccess(user, a.tableId, a.recordId, false);
+  const a = await withTenant(user.tenantId, async (db) => {
+    const found = await findAttachment(db, id);
+    await assertAttachmentAccess(db, user, found.tableId, found.recordId, false);
+    return found;
+  });
   const buf = await readFile(path.join(storageDir(), a.storageKey)).catch(() => {
     throw new UserError("The file is missing from storage. Contact the administrator.", 410);
   });
@@ -106,13 +109,12 @@ export async function readAttachment(user: SessionUser, id: string) {
 }
 
 export async function deleteAttachment(user: SessionUser, id: string) {
-  const a = await findAttachment(id);
-  const { key } = await assertAttachmentAccess(user, a.tableId, a.recordId, true);
-  const db = await getDb();
-  await db.transaction(async (rawTx) => {
-    const tx = rawTx as unknown as Db;
+  const a = await withTenant(user.tenantId, async (tx) => {
+    const found = await findAttachment(tx, id);
+    const { key } = await assertAttachmentAccess(tx, user, found.tableId, found.recordId, true);
     await tx.delete(attachments).where(eq(attachments.id, id));
-    await logFile(tx, user, a.tableId, a.recordId, key, "Removed", a.fileName);
+    await logFile(tx, user, found.tableId, found.recordId, key, "Removed", found.fileName);
+    return found;
   });
   await unlink(path.join(storageDir(), a.storageKey)).catch(() => undefined);
 }

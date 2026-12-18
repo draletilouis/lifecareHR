@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
-import { facilityName } from "@/shared/facility";
+import { productName } from "@/shared/product";
+import { currentTenant } from "@/server/session";
 import { Providers } from "./providers";
 import "./globals.css";
 
-export const metadata: Metadata = {
-  title: facilityName,
-  description: facilityName,
-};
+/** The browser tab shows the organisation of this web address. */
+export async function generateMetadata(): Promise<Metadata> {
+  const tenant = await currentTenant().catch(() => null);
+  const title = tenant ? `${tenant.name} · ${productName}` : productName;
+  return { title, description: title };
+}
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

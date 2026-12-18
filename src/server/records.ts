@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, count, desc, eq, gte, ilike, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
-import { getDb, type Db } from "@/db/client";
+import { withTenant, type Db } from "@/db/client";
 import { changeLogEntries, contractors, contracts, departments, employees, employmentHistory, noSeries, users } from "@/db/schema";
 import {
   accessTo,
@@ -142,16 +142,15 @@ function buildWhere(user: SessionUser, def: TableDef, t: PgTable, p: ListParams)
 export async function listRecords(user: SessionUser, tableId: string, p: ListParams) {
   const { def, t } = resolve(tableId);
   requireRead(user, def);
-  const db = await getDb();
   const where = buildWhere(user, def, t, p);
   const sortable = def.fields.find((f) => f.name === p.sort && fieldVisible(user.role, def, f) && column(t, f.name));
   const sortField = sortable?.name ?? def.keyField;
   const order = p.dir === "desc" ? desc(column(t, sortField)) : asc(column(t, sortField));
-  const [rows, [{ total }]] = await Promise.all([
-    db.select().from(t).where(where).orderBy(order, asc(column(t, "id"))).limit(p.limit).offset(p.offset),
-    db.select({ total: count() }).from(t).where(where),
-  ]);
-  return { rows: (rows as Row[]).map((r) => project(user, def, r)), total };
+  return withTenant(user.tenantId, async (db) => {
+    const rows = await db.select().from(t).where(where).orderBy(order, asc(column(t, "id"))).limit(p.limit).offset(p.offset);
+    const [{ total }] = await db.select({ total: count() }).from(t).where(where);
+    return { rows: (rows as Row[]).map((r) => project(user, def, r)), total };
+  });
 }
 
 async function fetchRow(db: Db, user: SessionUser, def: TableDef, t: PgTable, id: string): Promise<Row> {
@@ -168,7 +167,7 @@ async function fetchRow(db: Db, user: SessionUser, def: TableDef, t: PgTable, id
 export async function getRecord(user: SessionUser, tableId: string, id: string) {
   const { def, t } = resolve(tableId);
   requireRead(user, def);
-  return project(user, def, await fetchRow(await getDb(), user, def, t, id));
+  return project(user, def, await withTenant(user.tenantId, (db) => fetchRow(db, user, def, t, id)));
 }
 
 function asText(v: unknown) {
@@ -227,10 +226,8 @@ export async function insertRecord(user: SessionUser, tableId: string, values: R
     if (r.error) throw new UserError(r.error, 400, f.name);
     clean[f.name] = r.value;
   }
-  const db = await getDb();
   try {
-    return await db.transaction(async (rawTx) => {
-      const tx = rawTx as unknown as Db;
+    return await withTenant(user.tenantId, async (tx) => {
       const ctx: HookCtx = { tx, user };
       for (const f of def.fields) await checkRelation(tx, f, clean[f.name] ?? null, clean);
       if (def.noSeries) clean[def.keyField] = await numberRecord(tx, def, t, asText(clean[def.keyField]));
@@ -259,10 +256,8 @@ export async function modifyRecord(user: SessionUser, tableId: string, id: strin
   if (!f || !column(t, field)) throw new UserError(`${field} cannot be changed.`, 400, field);
   const r = validateField(f, value);
   if (r.error) throw new UserError(r.error, 400, field);
-  const db = await getDb();
   try {
-    return await db.transaction(async (rawTx) => {
-      const tx = rawTx as unknown as Db;
+    return await withTenant(user.tenantId, async (tx) => {
       const old = await fetchRow(tx, user, def, t, id);
       if (!fieldWritable(user.role, def, f, isOwnRecord(user, def, old), old)) {
         if (!isUnlocked(def, old)) throw new UserError(`${def.caption} ${asText(old[def.keyField])} is ${asText(old[def.lock!.field])} and can no longer be changed.`, 409, field);
@@ -303,9 +298,7 @@ export async function modifyRecord(user: SessionUser, tableId: string, id: strin
 export async function deleteRecord(user: SessionUser, tableId: string, id: string) {
   const { def, t, h } = resolve(tableId);
   if (!canDelete(user.role, def)) throw new UserError(`You do not have permission to delete ${def.caption.toLowerCase()} records.`, 403);
-  const db = await getDb();
-  await db.transaction(async (rawTx) => {
-    const tx = rawTx as unknown as Db;
+  await withTenant(user.tenantId, async (tx) => {
     const old = await fetchRow(tx, user, def, t, id);
     await h.beforeDelete?.({ tx, user }, old);
     await tx.delete(t).where(eq(column(t, "id"), id));
@@ -334,9 +327,7 @@ export async function runAction(user: SessionUser, tableId: string, id: string, 
     if (p.required && (r.value === null || r.value === "")) throw new UserError(`${p.caption} must have a value.`, 400, p.name);
     params[p.name] = r.value;
   }
-  const db = await getDb();
-  return db.transaction(async (rawTx) => {
-    const tx = rawTx as unknown as Db;
+  return withTenant(user.tenantId, async (tx) => {
     // Lock the row so two people cannot activate or renew the same record at once.
     await tx.execute(sql`select 1 from ${t} where id = ${id} for update`);
     const row = await fetchRow(tx, user, def, t, id);
@@ -375,11 +366,11 @@ export async function runAction(user: SessionUser, tableId: string, id: string, 
  * Checks that the user may reach a record's attachments: read needs the record in scope and the right to see
  * restricted details (or their own record); write needs modify rights on the table.
  */
-export async function assertAttachmentAccess(user: SessionUser, tableId: string, recordId: string, write: boolean) {
+export async function assertAttachmentAccess(db: Db, user: SessionUser, tableId: string, recordId: string, write: boolean) {
   const { def, t } = resolve(tableId);
   requireRead(user, def);
   if (!def.attachments) throw new UserError(`${def.caption} records do not take attachments.`, 400);
-  const row = await fetchRow(await getDb(), user, def, t, recordId);
+  const row = await fetchRow(db, user, def, t, recordId);
   if (!attachmentsVisible(user.role, def, isOwnRecord(user, def, row))) {
     throw new UserError(`You do not have permission to see the files of this ${def.caption.toLowerCase()}.`, 403);
   }

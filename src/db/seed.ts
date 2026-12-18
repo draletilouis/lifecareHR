@@ -2,7 +2,8 @@ import { sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import type { Db } from "./client.ts";
 import { eq } from "drizzle-orm";
-import { contractors, contracts, departments, employees, employmentHistory, noSeries, users } from "./schema.ts";
+import { contractors, contracts, departments, employees, employmentHistory, noSeries, tenants, users } from "./schema.ts";
+import { ensureTenant, inTenant } from "./tenancy.ts";
 import { kampalaToday } from "../shared/validate.ts";
 import { getNextNo } from "../server/noSeries.ts";
 import { hashPassword } from "../server/password.ts";
@@ -15,8 +16,10 @@ async function isEmpty(db: Db, table: PgTable) {
   return n === 0;
 }
 
+type Person = [string, string, string, string, number | null, string | null];
+
 // Fictional people for local use. [first, last, job title, department, manager index, user role]
-const people: [string, string, string, string, number | null, string | null][] = [
+const people: Person[] = [
   ["Daniel", "Okumu", "Hospital Administrator", "ADMIN", null, "admin"],
   ["Grace", "Atim", "HR Officer", "ADMIN", 0, "hr"],
   ["Ruth", "Ayikoru", "Nursing Officer In-Charge", "NURSING", 0, "head"],
@@ -31,8 +34,39 @@ const people: [string, string, string, string, number | null, string | null][] =
   ["Simon", "Ondoga", "Maintenance Technician", "MAINT", 0, null],
 ];
 
-/** Setup data every installation needs, plus optional fictional sample data for local use. Safe to run repeatedly. */
+// A second fictional tenant, so the local database shows that each organisation sees only its own data.
+const nilePeople: Person[] = [
+  ["Alice", "Ojok", "Clinic Manager", "ADMIN", null, "admin"],
+  ["Ben", "Draga", "Nurse", "NURSING", 0, "staff"],
+];
+
+/**
+ * Setup data every tenant needs, plus optional fictional sample data for local use. Safe to run repeatedly.
+ * Runs as the database owner; each tenant's part runs inside that tenant (see inTenant).
+ */
 export async function seed(db: Db, opts: { sampleData: boolean }) {
+  if (opts.sampleData) {
+    const lifecare = await ensureTenant(db, { slug: "lifecare", name: "Life Care Hospital" });
+    const nile = await ensureTenant(db, { slug: "nile", name: "Nile Clinic" });
+    await inTenant(db, lifecare.id, (tx) => seedTenant(tx, { sample: people, contracts: true }));
+    await inTenant(db, nile.id, (tx) => seedTenant(tx, { sample: nilePeople }));
+    return;
+  }
+  // The first tenant and administrator of a new installation come from the environment.
+  const email = process.env.SEED_ADMIN_EMAIL?.trim().toLowerCase();
+  const password = process.env.SEED_ADMIN_PASSWORD;
+  const admin = email && password && password.length >= 10 ? { email, password } : undefined;
+  const slug = process.env.SEED_TENANT_SLUG?.trim().toLowerCase() || "main";
+  if (admin && (await isEmpty(db, tenants))) {
+    await ensureTenant(db, { slug, name: process.env.SEED_TENANT_NAME?.trim() || "My organisation" });
+  }
+  for (const t of await db.select().from(tenants)) {
+    await inTenant(db, t.id, (tx) => seedTenant(tx, { admin: t.slug === slug ? admin : undefined }));
+  }
+}
+
+/** One tenant's setup: its number series, then either its first administrator or fictional sample data. */
+export async function seedTenant(db: Db, opts: { admin?: { email: string; password: string }; sample?: Person[]; contracts?: boolean }) {
   // Every number series the modules need; added one by one so new modules extend older installations.
   const series = [
     { code: "EMP", description: "Employees", prefix: "EMP-", digits: 4 },
@@ -46,12 +80,10 @@ export async function seed(db: Db, opts: { sampleData: boolean }) {
     if (!found) await db.insert(noSeries).values(ser);
   }
 
-  if (!opts.sampleData) {
-    // First administrator for a real installation, from the environment.
-    const email = process.env.SEED_ADMIN_EMAIL?.trim().toLowerCase();
-    const password = process.env.SEED_ADMIN_PASSWORD;
-    if (email && password && password.length >= 10 && (await isEmpty(db, users))) {
-      await db.insert(users).values({ email, fullName: "Administrator", role: "admin", passwordHash: await hashPassword(password) });
+  const sample = opts.sample;
+  if (!sample) {
+    if (opts.admin && (await isEmpty(db, users))) {
+      await db.insert(users).values({ email: opts.admin.email, fullName: "Administrator", role: "admin", passwordHash: await hashPassword(opts.admin.password) });
     }
     return;
   }
@@ -69,7 +101,7 @@ export async function seed(db: Db, opts: { sampleData: boolean }) {
 
   if (await isEmpty(db, employees)) {
     const nos: string[] = [];
-    for (const [i, [first, last, job, dept, mgr]] of people.entries()) {
+    for (const [i, [first, last, job, dept, mgr]] of sample.entries()) {
       const no = await getNextNo(db, "EMP");
       nos.push(no);
       const hired = `20${String(15 + (i % 10)).padStart(2, "0")}-0${1 + (i % 9)}-01`;
@@ -98,12 +130,12 @@ export async function seed(db: Db, opts: { sampleData: boolean }) {
     }
   }
 
-  await seedContracts(db);
+  if (opts.contracts) await seedContracts(db);
 
   if (await isEmpty(db, users)) {
     const hash = await hashPassword(LOCAL_DEMO_PASSWORD);
     const rows = await db.select({ no: employees.no, firstName: employees.firstName, lastName: employees.lastName }).from(employees);
-    for (const [first, last, , , , role] of people) {
+    for (const [first, last, , , , role] of sample) {
       if (!role) continue;
       const e = rows.find((r) => r.firstName === first && r.lastName === last);
       await db.insert(users).values({
