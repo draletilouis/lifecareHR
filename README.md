@@ -17,7 +17,7 @@ For a real installation set `DATABASE_URL`, plus `SEED_ADMIN_EMAIL` and `SEED_AD
 
 ## Hosting on Railway
 
-`railway.json` builds with `npm run build`, runs `npm run db:migrate` before each release, starts with `npm run start` and waits for `/api/ready` to answer before switching traffic. The service needs:
+`.railway/railway.ts` describes the whole Railway project (app service, Postgres, volume, domain). The app builds with `npm run build`, runs `npm run db:migrate` before each release, starts with `npm run start` and waits for `/api/ready` to answer before switching traffic. Railway no longer reads `railway.json`. After changing the file, preview with `railway config plan` and apply with `railway config apply`. The file lists every resource in the project, and an apply deletes any resource left out of it. The service needs:
 
 - `DATABASE_URL`: the Railway PostgreSQL connection (a reference to the Postgres service's variable).
 - `STORAGE_DIR`: a folder on a Railway volume for attached files, for example the volume's mount path.
