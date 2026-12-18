@@ -1,6 +1,7 @@
 "use client";
 import { createContext, Suspense, useContext, useEffect, useState } from "react";
 import { LifecareMark } from "./LifecareMark";
+import { facilityName } from "@/shared/facility";
 import Link from "next/link";
 import {
   Avatar,
@@ -53,7 +54,6 @@ const useStyles = makeStyles({
   },
   brand: { display: "flex", alignItems: "center", whiteSpace: "nowrap", gap: "10px", color: "#fff", textDecorationLine: "none" },
   product: { fontWeight: tokens.fontWeightSemibold, fontSize: tokens.fontSizeBase400 },
-  company: { "@media (max-width: 540px)": { display: "none" }, color: "#B9D9DC", fontSize: tokens.fontSizeBase200 },
   spacer: { flexGrow: 1 },
   headerButton: { color: "#fff", ":hover": { color: "#fff", backgroundColor: "rgba(255,255,255,0.12)" } },
   main: { flexGrow: 1, overflow: "auto", minHeight: 0 },
@@ -89,8 +89,7 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
         <header className={s.header}>
           <Link href="/" className={s.brand}>
             <LifecareMark />
-            <span className={s.product}>Lifecare HR</span>
-            <span className={s.company}>Lifecare Hospital Arua</span>
+            <span className={s.product}>{facilityName}</span>
           </Link>
           <div className={s.spacer} />
           <Tooltip content="Tell me what you want to do (Alt+Q)" relationship="label">

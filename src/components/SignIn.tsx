@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Button, Field, Input, makeStyles, MessageBar, MessageBarBody, Text, tokens } from "@fluentui/react-components";
 import { LifecareMark } from "./LifecareMark";
+import { facilityName } from "@/shared/facility";
 import { auth } from "@/lib/api";
 
 const useStyles = makeStyles({
@@ -18,7 +19,6 @@ const useStyles = makeStyles({
     gap: "16px",
   },
   product: { display: "flex", alignItems: "center", gap: "10px", fontSize: tokens.fontSizeBase600, fontWeight: tokens.fontWeightSemibold },
-  sub: { color: tokens.colorNeutralForeground3, marginTop: "-12px" },
   local: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3, lineHeight: tokens.lineHeightBase300 },
 });
 
@@ -54,9 +54,8 @@ export function SignIn({ showLocalAccounts }: { showLocalAccounts: boolean }) {
     <main className={s.page}>
       <form className={s.card} onSubmit={submit}>
         <Text as="h1" className={s.product}>
-          <LifecareMark /> Lifecare HR
+          <LifecareMark /> {facilityName}
         </Text>
-        <Text className={s.sub}>Lifecare Hospital Arua</Text>
         {error && (
           <MessageBar intent="error">
             <MessageBarBody>{error}</MessageBarBody>
