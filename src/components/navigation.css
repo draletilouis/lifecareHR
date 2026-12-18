@@ -22,8 +22,6 @@
   white-space: nowrap;
   justify-self: start;
 }
-.lc-sep { width: 1px; height: 20px; background: currentColor; opacity: .35; }
-.lc-tenant { font-weight: 400; color: #C0D2ED; }
 .lc-header button, .lc-nav button, .lc-flyout-title button {
   border: none;
   background: transparent;
@@ -133,9 +131,7 @@ main[data-compact=true] .lc-page tbody .fui-TableCell { height: 26px; padding-bl
 }
 @media (max-width: 465px) {
   .lc-nav .lc-more, .lc-nav a[aria-label=Home] span { display: none; }
-  .lc-brand { font-size: 14px; gap: 6px; }
-  .lc-brand svg { width: 24px; height: 24px; }
-  .lc-product, .lc-sep { display: none; }
+  .lc-brand { font-size: 14px; }
   .lc-tools { gap: 0; }
   .lc-tools button, .lc-header button.lc-search { width: 42px; padding: 0; justify-content: center; height: 44px; }
   .lc-nav { font-size: 12px; height: 44px; }
