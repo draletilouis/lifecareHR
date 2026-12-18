@@ -31,8 +31,8 @@ export async function getNextNo(db: Db, code: string, date = new Date()): Promis
 }
 
 /**
- * The No. of a new record numbered by a series. A typed number is kept if the series allows Manual Nos.
- * (the caller checks it is free); a blank one becomes the next number, skipping numbers already taken by hand.
+ * The No. of a new record numbered by a series. A series is either automatic (the next free number is assigned,
+ * skipping numbers already in use) or manual (the user must type the number; the caller checks it is free).
  */
 export async function assignNo(
   db: Db,
@@ -41,14 +41,15 @@ export async function assignNo(
   taken: (no: string) => Promise<boolean>,
   field: { name: string; caption: string } = { name: "no", caption: "No." },
 ): Promise<string> {
-  if (typed) {
-    const res = await db.execute<{ manual_nos: boolean }>(sql`select manual_nos from no_series where code = ${code}`);
-    const row = (res as unknown as { rows: Array<{ manual_nos: boolean }> }).rows[0];
-    if (!row) throw new UserError(`No. Series ${code} does not exist.`, 400, field.name);
-    if (!row.manual_nos) {
-      throw new UserError(`No. Series ${code} does not allow manual numbers. Leave ${field.caption} blank to use the next number.`, 400, field.name);
-    }
+  const res = await db.execute<{ numbering: string }>(sql`select numbering from no_series where code = ${code}`);
+  const series = (res as unknown as { rows: Array<{ numbering: string }> }).rows[0];
+  if (!series) throw new UserError(`No. Series ${code} does not exist.`, 400, field.name);
+  if (series.numbering === "manual") {
+    if (!typed) throw new UserError(`${field.caption} must have a value. No. Series ${code} is numbered manually.`, 400, field.name);
     return typed;
+  }
+  if (typed) {
+    throw new UserError(`No. Series ${code} is numbered automatically, so ${field.caption} cannot be typed.`, 400, field.name);
   }
   for (let i = 0; i < 1000; i++) {
     const no = await getNextNo(db, code);

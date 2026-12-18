@@ -204,13 +204,14 @@ async function checkRelation(tx: Db, f: FieldDef, value: FieldValue, row: Record
   }
 }
 
-/** The No. of a new numbered record, typed by the user or the next free number of its series. */
+/** The No. of a new numbered record: typed by the user (manual series) or the next free number (automatic series). */
 async function numberRecord(tx: Db, def: TableDef, t: PgTable, typed: string): Promise<string> {
   const key = column(t, def.keyField);
   const taken = async (no: string) => (await tx.select({ key }).from(t).where(eq(key, no)).limit(1)).length > 0;
-  if (typed && (await taken(typed))) throw duplicate(def, typed);
   const kf = def.fields.find((f) => f.name === def.keyField)!;
-  return assignNo(tx, def.noSeries!, typed, taken, kf);
+  const no = await assignNo(tx, def.noSeries!, typed, taken, kf);
+  if (typed && (await taken(no))) throw duplicate(def, no);
+  return no;
 }
 
 export async function insertRecord(user: SessionUser, tableId: string, values: Record<string, unknown>) {
