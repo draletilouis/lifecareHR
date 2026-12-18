@@ -1,7 +1,5 @@
 "use client";
 import { useCallback, createContext, Suspense, useContext, useEffect, useState } from "react";
-import { LeforiMark } from "./LeforiMark";
-import { productName } from "@/shared/product";
 import Link from "next/link";
 import {
   Avatar,
@@ -93,10 +91,7 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
       <div className={s.root}>
         <header className="lc-header">
           <Link href="/" className="lc-brand">
-            <LeforiMark front="#81A2CF" back="#fff" />
-            <span className="lc-product">{productName}</span>
-            <span className="lc-sep" />
-            <span className="lc-tenant">{user.tenantName}</span>
+            {user.tenantName}
           </Link>
           <button className="lc-search" type="button" aria-label="Search pages and actions" aria-keyshortcuts="Alt+Q" onClick={() => setTellMeOpen(true)}>
             <Search20Regular /><span>Search pages and actions</span><kbd>Alt + Q</kbd>
