@@ -85,7 +85,7 @@ test("every series starts out automatic", async () => {
 
 test("only the No. of numbered tables can be typed on a new record", () => {
   assert.equal(isManualKey(tables.employees, fieldOf(tables.employees, "no")), true);
-  assert.equal(isManualKey(tables.contractors, fieldOf(tables.contractors, "no")), true);
+  assert.equal(isManualKey(tables.vendors, fieldOf(tables.vendors, "no")), true);
   assert.equal(isManualKey(tables.contracts, fieldOf(tables.contracts, "no")), true);
   assert.equal(isManualKey(tables.employees, fieldOf(tables.employees, "firstName")), false);
   assert.equal(isManualKey(tables.departments, fieldOf(tables.departments, "code")), false);

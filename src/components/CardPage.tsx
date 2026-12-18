@@ -85,7 +85,7 @@ type SaveState = "idle" | "saving" | "saved" | "error";
 // After a new record is created the card reopens on its real address; this carries focus to the next field.
 let focusAfterCreate: string | undefined;
 
-export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
+export function CardPage({ page, id, presets = {} }: { page: CardPageDef; id: string; presets?: Record<string, string> }) {
   const s = useStyles();
   const user = useUser();
   const router = useRouter();
@@ -100,7 +100,9 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
   const own = isOwnRecord(user, table, row);
   // Collect all mandatory fields locally before assigning a number or writing history.
   const editableOrder = page.groups.flatMap((g) => g.fields).filter((n) => isEditable(table, fieldOf(table, n)));
-  const required = [...(manualNumbering ? [table.keyField] : []), ...editableOrder.filter((name) => fieldOf(table, name).required)];
+  // Fields given in advance (presets) are fixed; a lookup that depends on one, like Party No. on Contract with, is then needed instead.
+  const neededToCreate = (name: string) => !(name in presets) && (fieldOf(table, name).required || (fieldOf(table, name).relationSwitch?.field ?? "") in presets);
+  const required = [...(manualNumbering ? [table.keyField] : []), ...editableOrder.filter(neededToCreate)];
   const createField = required[0];
   const [passwordOpen, setPasswordOpen] = useState(false);
   const modify = useModify(table.id, id);
@@ -112,7 +114,7 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
   if (actionOpen && actionOpen !== shownAction) setShownAction(actionOpen);
   const [actionParams, setActionParams] = useState<Record<string, unknown>>({});
   const [actionError, setActionError] = useState<string | undefined>();
-  const [newValues, setNewValues] = useState<Record<string, unknown>>({});
+  const [newValues, setNewValues] = useState<Record<string, unknown>>(presets);
   const [focusField] = useState(() => focusAfterCreate);
   useEffect(() => {
     focusAfterCreate = undefined;
@@ -134,7 +136,7 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
     });
   }
   const issueCount = Object.keys(issues).length;
-  const incomplete = isNew && !insert.isSuccess && Object.values(newValues).some(Boolean);
+  const incomplete = isNew && !insert.isSuccess && Object.entries(newValues).some(([name, v]) => v && !(name in presets));
   useCardGuard(issueCount > 0 || incomplete || save === "saving");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const { dispatchToast } = useToastController(TOASTER_ID);
@@ -364,7 +366,9 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
             <MessageBar intent="info" style={{ margin: "8px 0" }}>
               <MessageBarBody>
                 {table.id === "contracts"
-                  ? "Choose Employee or Contractor to create a draft and assign a contract number."
+                  ? presets.partyType
+                    ? `Choose the ${displayValue(fieldOf(table, "partyType"), presets.partyType).toLowerCase()} to create a draft and assign a contract number.`
+                    : "Choose Employee or Vendor to create a draft and assign a contract number."
                   : `Enter ${listOf(required.map((name) => (name === table.keyField ? fieldOf(table, name).caption : fieldOf(table, name).caption.toLowerCase())))} to create this ${table.caption.toLowerCase()} automatically.`}
                 {manualNumbering && table.id === "contracts" ? ` Type its ${fieldOf(table, table.keyField).caption} first.` : ""}
               </MessageBarBody>

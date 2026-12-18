@@ -1,7 +1,7 @@
 import "server-only";
 import { and, count, eq, inArray, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { contractors, contracts, employees, employmentHistory, sessions, users } from "@/db/schema";
+import { contracts, employees, employmentHistory, sessions, users, vendors } from "@/db/schema";
 import { fieldOf, tables, type SessionUser } from "@/shared/meta";
 import { displayValue, kampalaToday, type FieldValue } from "@/shared/validate";
 import { getNextNo } from "./noSeries";
@@ -142,7 +142,7 @@ export const hooks: Record<string, TableHooks> = {
   users: userHooks,
 };
 
-// ---------------- Contracts and contractors ----------------
+// ---------------- Contracts and vendors ----------------
 
 async function lookupParty(tx: Db, partyType: string, partyNo: string) {
   if (partyType === "employee") {
@@ -153,10 +153,10 @@ async function lookupParty(tx: Db, partyType: string, partyNo: string) {
     return e ? { name: e.name, dept: e.dept, unusable: e.status === "terminated" ? `Employee ${partyNo} is terminated.` : "" } : undefined;
   }
   const [c] = await tx
-    .select({ name: contractors.name, dept: contractors.departmentCode, blocked: contractors.blocked })
-    .from(contractors)
-    .where(eq(contractors.no, partyNo));
-  return c ? { name: c.name, dept: c.dept, unusable: c.blocked ? `Contractor ${partyNo} is blocked.` : "" } : undefined;
+    .select({ name: vendors.name, dept: vendors.departmentCode, blocked: vendors.blocked })
+    .from(vendors)
+    .where(eq(vendors.no, partyNo));
+  return c ? { name: c.name, dept: c.dept, unusable: c.blocked ? `Vendor ${partyNo} is blocked.` : "" } : undefined;
 }
 
 const typeCaption = (v: unknown) => displayValue(fieldOf(tables.contracts, "contractType"), v) || "Contract";
@@ -180,6 +180,13 @@ const contractHooks: TableHooks = {
   async beforeInsert(ctx, values) {
     values.status = "draft";
     values.partyType ||= "employee";
+    if (values.partyNo) {
+      const party = await lookupParty(ctx.tx, String(values.partyType), String(values.partyNo));
+      if (!party) throw new UserError(`${values.partyNo} does not exist.`, 400, "partyNo");
+      if (party.unusable) throw new UserError(party.unusable, 400, "partyNo");
+      values.partyName = party.name;
+      values.departmentCode ||= party.dept;
+    }
   },
   async beforeModify(ctx, old, field, value, patch) {
     if (field === "partyType") {
@@ -286,27 +293,27 @@ const contractHooks: TableHooks = {
   },
 };
 
-const contractorHooks: TableHooks = {
+const vendorHooks: TableHooks = {
   async beforeInsert(ctx, values) {
     values.kind ||= "company";
   },
   async afterModify(ctx, old, row, field) {
-    // Keep the name on draft contracts in step with the contractor.
+    // Keep the name on draft contracts in step with the vendor.
     if (field === "name") {
       await ctx.tx
         .update(contracts)
         .set({ partyName: String(row.name) })
-        .where(and(eq(contracts.partyType, "contractor"), eq(contracts.partyNo, String(old.no)), eq(contracts.status, "draft")));
+        .where(and(eq(contracts.partyType, "vendor"), eq(contracts.partyNo, String(old.no)), eq(contracts.status, "draft")));
     }
   },
   async beforeDelete(ctx, old) {
     const [{ n }] = await ctx.tx
       .select({ n: count() })
       .from(contracts)
-      .where(and(eq(contracts.partyType, "contractor"), eq(contracts.partyNo, String(old.no))));
-    if (n) throw new UserError(`Contractor ${old.no} has ${n} contract(s). Block the contractor instead of deleting it.`);
+      .where(and(eq(contracts.partyType, "vendor"), eq(contracts.partyNo, String(old.no))));
+    if (n) throw new UserError(`Vendor ${old.no} has ${n} contract(s). Block the vendor instead of deleting it.`);
   },
 };
 
 hooks.contracts = contractHooks;
-hooks.contractors = contractorHooks;
+hooks.vendors = vendorHooks;

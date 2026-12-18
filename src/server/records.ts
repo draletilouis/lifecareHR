@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, count, desc, eq, gte, ilike, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { withTenant, type Db } from "@/db/client";
-import { changeLogEntries, contractors, contracts, departments, employees, employmentHistory, noSeries, users } from "@/db/schema";
+import { changeLogEntries, contracts, departments, employees, employmentHistory, noSeries, users, vendors } from "@/db/schema";
 import {
   accessTo,
   actionAvailable,
@@ -37,7 +37,7 @@ const physical: Record<string, PgTable> = {
   employees,
   employmentHistory,
   users,
-  contractors,
+  vendors,
   contracts,
   noSeries,
   changeLog: changeLogEntries,

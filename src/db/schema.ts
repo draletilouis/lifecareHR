@@ -136,8 +136,8 @@ export const sessions = pgTable(
   (t) => [index("sessions_user_idx").on(t.userId)],
 );
 
-export const contractors = pgTable(
-  "contractors",
+export const vendors = pgTable(
+  "vendors",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     tenantId: tenantId(),
@@ -157,7 +157,7 @@ export const contractors = pgTable(
     blocked: boolean("blocked").notNull().default(false),
     ...audit,
   },
-  (t) => [unique("contractors_tenant_no_unique").on(t.tenantId, t.no)],
+  (t) => [unique("vendors_tenant_no_unique").on(t.tenantId, t.no)],
 );
 
 export const contracts = pgTable(

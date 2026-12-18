@@ -43,6 +43,13 @@
       "when": 1797596731310,
       "tag": "0005_numbering_mode",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797605733162,
+      "tag": "0006_vendors",
+      "breakpoints": true
     }
   ]
 }
