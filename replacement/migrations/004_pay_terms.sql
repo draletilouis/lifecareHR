@@ -1,1 +1,0 @@
-create table hr_pay_terms(employee text primary key references hr_users(id),base bigint not null check(base>=0),allowance bigint not null check(allowance>=0),deduction bigint not null check(deduction between 0 and base+allowance));

@@ -2,10 +2,7 @@ node_modules/
 .next/
 .env*
 !.env.example
-data/
+.data/
 coverage/
 *.tsbuildinfo
-replacement/node_modules/
-replacement/.next/
-replacement/.data/
-replacement/data/
+next-env.d.ts

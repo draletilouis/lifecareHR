@@ -1,2 +1,5 @@
-import {redirect} from "next/navigation";
-export default function Home(){redirect("/dashboard")}
+import { RoleCenter } from "@/components/RoleCenter";
+
+export default function Home() {
+  return <RoleCenter />;
+}

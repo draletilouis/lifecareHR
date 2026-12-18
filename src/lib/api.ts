@@ -1,0 +1,118 @@
+"use client";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+export type Row = Record<string, unknown> & { id: string };
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+    public field?: string,
+  ) {
+    super(message);
+  }
+}
+
+async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, { ...init, headers: { "content-type": "application/json", ...init?.headers } });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(body.error ?? res.statusText, res.status, body.field);
+  return body as T;
+}
+
+export interface ListQuery {
+  q?: string;
+  sort?: string;
+  dir?: "asc" | "desc";
+  filters?: Record<string, string>;
+  limit?: number;
+  offset?: number;
+}
+
+export function listUrl(table: string, p: ListQuery) {
+  const sp = new URLSearchParams();
+  if (p.q) sp.set("q", p.q);
+  if (p.sort) sp.set("sort", p.sort);
+  if (p.dir) sp.set("dir", p.dir);
+  for (const [k, v] of Object.entries(p.filters ?? {})) if (v !== "") sp.set(`f.${k}`, v);
+  if (p.limit !== undefined) sp.set("limit", String(p.limit));
+  if (p.offset) sp.set("offset", String(p.offset));
+  return `/api/t/${table}?${sp}`;
+}
+
+export function fetchList(table: string, p: ListQuery) {
+  return request<{ rows: Row[]; total: number }>(listUrl(table, p));
+}
+
+export function useList(table: string, p: ListQuery, enabled = true) {
+  return useQuery({
+    queryKey: ["list", table, p],
+    queryFn: () => fetchList(table, p),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+export function useRecord(table: string, id: string | undefined) {
+  return useQuery({
+    queryKey: ["record", table, id],
+    queryFn: () => request<Row>(`/api/t/${table}/${id}`),
+    enabled: !!id,
+    retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 2,
+  });
+}
+
+function invalidateTable(qc: ReturnType<typeof useQueryClient>, table: string) {
+  qc.invalidateQueries({ queryKey: ["list", table] });
+  qc.invalidateQueries({ queryKey: ["list", "changeLog"] });
+}
+
+/** Saves one field. The card shows the new value at once and rolls back if the server refuses it. */
+export function useModify(table: string, id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { field: string; value: unknown }) =>
+      request<Row>(`/api/t/${table}/${id}`, { method: "PATCH", body: JSON.stringify(v) }),
+    onMutate: async (v) => {
+      const key = ["record", table, id];
+      await qc.cancelQueries({ queryKey: key });
+      const prev = qc.getQueryData<Row>(key);
+      if (prev) qc.setQueryData(key, { ...prev, [v.field]: v.value });
+      return { prev };
+    },
+    onError: (_e, _v, ctx) => {
+      if (ctx?.prev) qc.setQueryData(["record", table, id], ctx.prev);
+    },
+    onSuccess: (row) => {
+      qc.setQueryData(["record", table, id], row);
+      invalidateTable(qc, table);
+    },
+  });
+}
+
+export function useInsert(table: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (values: Record<string, unknown>) =>
+      request<Row>(`/api/t/${table}`, { method: "POST", body: JSON.stringify({ values }) }),
+    onSuccess: (row) => {
+      qc.setQueryData(["record", table, row.id], row);
+      invalidateTable(qc, table);
+    },
+  });
+}
+
+export function useDelete(table: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => request<{ ok: true }>(`/api/t/${table}/${id}`, { method: "DELETE" }),
+    onSuccess: (_r, id) => {
+      qc.removeQueries({ queryKey: ["record", table, id] });
+      invalidateTable(qc, table);
+    },
+  });
+}
+
+export function switchRole(role: string) {
+  return request<{ ok: true }>("/api/session", { method: "POST", body: JSON.stringify({ role }) });
+}
