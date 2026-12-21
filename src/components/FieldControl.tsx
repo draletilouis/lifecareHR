@@ -48,7 +48,7 @@ function LookupInput({
   const rows = (data?.rows ?? []).filter((r) => (!blocked || !r[blocked]) && r.status !== "terminated");
 
   if (!editable || !rel) {
-    return <Input className={className} value={draft} readOnly appearance="filled-darker" placeholder={editable && !rel ? "Choose Employee or Contractor first" : undefined} />;
+    return <Input className={className} value={draft} readOnly appearance="filled-darker" placeholder={editable && !rel ? "Choose Employee or Vendor first" : undefined} />;
   }
   return (
     <Combobox

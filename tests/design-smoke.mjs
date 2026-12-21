@@ -49,7 +49,7 @@ try{
   await login("daniel");
   await page.getByText("Needs attention").waitFor();
   await audit("home");
-  const routes="employees departments employment-history contracts contractors tasks attendance leave roster payroll payslips inventory purchases sales finance modules users no-series change-log".split(" ");
+  const routes="employees departments employment-history contracts employee-contracts vendor-contracts vendors tasks attendance leave roster payroll payslips inventory purchases sales finance modules users no-series change-log".split(" ");
   for(const route of routes){
     await page.goto("/p/"+route);
     await page.locator("main :is(h1,.iv-header,.lc-page,.workspace)").first().waitFor();
@@ -64,7 +64,7 @@ try{
       }
     }
   }
-  for(const card of ["employee","user","contract","contractor"]){
+  for(const card of ["employee","user","contract","vendor"]){
     await page.goto("/p/"+card+"/new");
     await page.locator(".lc-page h1").first().waitFor();
     if(card==="contract")await page.getByRole("combobox",{name:/Contract with/}).waitFor();

@@ -8,7 +8,7 @@ import {
   Dismiss20Regular, DocumentText16Regular, History16Regular, Home20Regular,
   People16Regular, PeopleTeam20Regular,
 } from "@fluentui/react-icons";
-import { canInsert, navHref, pages, tables, type NavItem, type RoleDef } from "@/shared/meta";
+import { canInsert, navHref, newRecordHref, pages, tables, type NavItem, type RoleDef } from "@/shared/meta";
 import "./navigation.css";
 
 type Entry = { caption: string; href: string; icon: React.ReactNode };
@@ -34,7 +34,7 @@ function groupsFor(role: RoleDef) {
       if (!page) continue;
       const table = tables[page.table];
       if (page.kind === "list" && page.cardPage && canInsert(role.id, table)) {
-        actions.push({ caption: "New " + table.caption.toLowerCase(), href: "/p/" + page.cardPage + "/new", icon: <Add16Regular /> });
+        actions.push({ caption: page.newCaption ?? "New " + table.caption.toLowerCase(), href: newRecordHref(page), icon: <Add16Regular /> });
       }
     }
     const groups: Group[] = [

@@ -140,8 +140,8 @@ export const sessions = pgTable(
   (t) => [index("sessions_user_idx").on(t.userId)],
 );
 
-export const contractors = pgTable(
-  "contractors",
+export const vendors = pgTable(
+  "vendors",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     tenantId: tenantId(),
@@ -161,7 +161,7 @@ export const contractors = pgTable(
     blocked: boolean("blocked").notNull().default(false),
     ...audit,
   },
-  (t) => [unique("contractors_tenant_no_unique").on(t.tenantId, t.no)],
+  (t) => [unique("vendors_tenant_no_unique").on(t.tenantId, t.no)],
 );
 
 export const contracts = pgTable(
@@ -361,7 +361,7 @@ export const stockEntries = pgTable("stock_entries",{
   createdAt:timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
 },t=>[index("stock_history").on(t.tenantId,t.itemId,t.entryNo),index("stock_document").on(t.tenantId,t.journalId)]);
 
-export const vendors = pgTable("purchase_vendors",{
+export const purchaseVendors = pgTable("purchase_vendors",{
   id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),no:text("no").notNull(),
   name:text("name").notNull(),contact:text("contact").notNull(),phone:text("phone").notNull(),
   email:text("email").notNull(),address:text("address").notNull(),tin:text("tin").notNull(),
@@ -371,7 +371,7 @@ export const vendors = pgTable("purchase_vendors",{
 
 export const purchaseOrders=pgTable("purchase_orders",{
   id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),no:text("no").notNull(),
-  vendorId:uuid("vendor_id").notNull().references(()=>vendors.id),vendor:text("vendor").notNull(),
+  vendorId:uuid("vendor_id").notNull().references(()=>purchaseVendors.id),vendor:text("vendor").notNull(),
   location:text("location").notNull(),expected:text("expected").notNull(),reference:text("reference").notNull(),
   notes:text("notes").notNull(),status:text("status").notNull(),createdBy:text("created_by").notNull(),
   lines:jsonb("lines").$type<import("../shared/inventory.ts").StockLine[]>().notNull(),
@@ -383,7 +383,7 @@ export const purchaseInvoices=pgTable("purchase_invoices",{
   id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),
   orderId:uuid("order_id").notNull().references(()=>purchaseOrders.id),
   journalId:uuid("journal_id").notNull().unique().references(()=>stockJournals.id),
-  vendorId:uuid("vendor_id").notNull().references(()=>vendors.id),
+  vendorId:uuid("vendor_id").notNull().references(()=>purchaseVendors.id),
   vendor:text("vendor").notNull(),reference:text("reference").notNull(),
   posted:text("posted").notNull(),due:text("due").notNull(),gross:amount("gross"),payable:amount("payable"),
   payments:jsonb("payments").$type<import("../shared/purchases.ts").Payment[]>().notNull(),

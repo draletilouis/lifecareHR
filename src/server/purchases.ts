@@ -1,6 +1,6 @@
 import { and,asc,desc,eq } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
-import { purchaseOrders, purchaseInvoices, vendors, stockJournals, stockSetup,changeLogEntries } from "../db/schema.ts";
+import { purchaseOrders, purchaseInvoices, purchaseVendors as vendors, stockJournals, stockSetup,changeLogEntries } from "../db/schema.ts";
 import type { SessionUser } from "../shared/meta.ts";
 import type { StockLine } from "../shared/inventory.ts";
 import { stockAccess,canPurchase } from "../shared/modules.ts";

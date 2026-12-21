@@ -1,6 +1,6 @@
 {
-  "id": "f4bd9125-3f72-4754-b132-0b4d611e9035",
-  "prevId": "64965130-45a3-4902-9204-e7c813049dee",
+  "id": "64965130-45a3-4902-9204-e7c813049dee",
+  "prevId": "c7496cad-2a7c-4fa5-b09d-6443b582cce9",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -406,8 +406,8 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.contractors": {
-      "name": "contractors",
+    "public.vendors": {
+      "name": "vendors",
       "schema": "",
       "columns": {
         "id": {
@@ -538,9 +538,9 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "contractors_tenant_id_tenants_id_fk": {
-          "name": "contractors_tenant_id_tenants_id_fk",
-          "tableFrom": "contractors",
+        "vendors_tenant_id_tenants_id_fk": {
+          "name": "vendors_tenant_id_tenants_id_fk",
+          "tableFrom": "vendors",
           "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
@@ -554,8 +554,8 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "contractors_tenant_no_unique": {
-          "name": "contractors_tenant_no_unique",
+        "vendors_tenant_no_unique": {
+          "name": "vendors_tenant_no_unique",
           "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
@@ -1267,13 +1267,6 @@
           "notNull": true,
           "default": "nullif(current_setting('app.tenant_id', true), '')::uuid"
         },
-        "restricted": {
-          "name": "restricted",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "ARRAY[]::text[]"
-        },
         "enabled": {
           "name": "enabled",
           "type": "text[]",
@@ -1425,112 +1418,6 @@
           ]
         }
       },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "platform.admins": {
-      "name": "admins",
-      "schema": "platform",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "email": {
-          "name": "email",
-          "type": "varchar(90)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "password_hash": {
-          "name": "password_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "failed": {
-          "name": "failed",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "locked_until": {
-          "name": "locked_until",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "admins_email_unique": {
-          "name": "admins_email_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "email"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "platform.sessions": {
-      "name": "sessions",
-      "schema": "platform",
-      "columns": {
-        "token_hash": {
-          "name": "token_hash",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "admin_id": {
-          "name": "admin_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "last_seen_at": {
-          "name": "last_seen_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "sessions_admin_id_admins_id_fk": {
-          "name": "sessions_admin_id_admins_id_fk",
-          "tableFrom": "sessions",
-          "tableTo": "admins",
-          "schemaTo": "platform",
-          "columnsFrom": [
-            "admin_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false

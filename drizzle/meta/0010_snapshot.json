@@ -1,6 +1,6 @@
 {
-  "id": "71a1d18e-2329-441b-8bc1-3c7b7849c90b",
-  "prevId": "5d899ed2-ddc5-4e1d-85db-ccfc9e557cdd",
+  "id": "5d899ed2-ddc5-4e1d-85db-ccfc9e557cdd",
+  "prevId": "d357793c-ab1e-43ae-860c-bf90e865a519",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -406,8 +406,8 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.contractors": {
-      "name": "contractors",
+    "public.vendors": {
+      "name": "vendors",
       "schema": "",
       "columns": {
         "id": {
@@ -538,9 +538,9 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "contractors_tenant_id_tenants_id_fk": {
-          "name": "contractors_tenant_id_tenants_id_fk",
-          "tableFrom": "contractors",
+        "vendors_tenant_id_tenants_id_fk": {
+          "name": "vendors_tenant_id_tenants_id_fk",
+          "tableFrom": "vendors",
           "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
@@ -554,8 +554,8 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "contractors_tenant_no_unique": {
-          "name": "contractors_tenant_no_unique",
+        "vendors_tenant_no_unique": {
+          "name": "vendors_tenant_no_unique",
           "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
@@ -1260,12 +1260,6 @@
       "name": "module_settings",
       "schema": "",
       "columns": {
-        "tax_config": {
-          "name": "tax_config",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "tenant_id": {
           "name": "tenant_id",
           "type": "uuid",
@@ -1285,7 +1279,7 @@
           "type": "text[]",
           "primaryKey": false,
           "notNull": true,
-          "default": "'{\"people\",\"contracts\",\"inventory\",\"tax\",\"tasks\"}'"
+          "default": "'{\"people\",\"contracts\",\"inventory\",\"tasks\"}'"
         },
         "revision": {
           "name": "revision",
@@ -1859,13 +1853,6 @@
       "name": "stock_items",
       "schema": "",
       "columns": {
-        "tax_code": {
-          "name": "tax_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
         "id": {
           "name": "id",
           "type": "uuid",
@@ -2047,12 +2034,6 @@
       "name": "stock_journals",
       "schema": "",
       "columns": {
-        "tax": {
-          "name": "tax",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "id": {
           "name": "id",
           "type": "uuid",

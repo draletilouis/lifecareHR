@@ -110,11 +110,11 @@ test("the application role cannot change the tenants table", async () => {
 
 test("number series count separately per tenant", async () => {
   const { db, lifecare, nile } = await ready;
-  const next = (t: string) => inTenant(db, t, (tx) => getNextNo(tx, "CON"));
+  const next = (t: string) => inTenant(db, t, (tx) => getNextNo(tx, "VEN"));
   const a1 = await next(lifecare);
   const b1 = await next(nile);
-  assert.equal(a1, "CON-0005"); // four sample contractors already took 1-4
-  assert.equal(b1, "CON-0001");
+  assert.equal(a1, "VEN-0005"); // four sample vendors already took 1-4
+  assert.equal(b1, "VEN-0001");
   const series = await inTenant(db, nile, (tx) => tx.select().from(noSeries));
   assert.ok(series.every((s) => s.tenantId === nile));
 });
@@ -194,7 +194,7 @@ test("upgrading the previous module defaults preserves removals and restrictions
   cpSync(migrationsFolder, old, {recursive:true});
   const journalPath = path.join(old,"meta","_journal.json");
   const journal = JSON.parse(readFileSync(journalPath,"utf8"));
-  journal.entries = journal.entries.filter((e: {tag:string}) => e.tag < "0008");
+  journal.entries = journal.entries.filter((e: {tag:string}) => e.tag < "0009");
   writeFileSync(journalPath,JSON.stringify(journal));
   const pg = new PGlite();
   try {

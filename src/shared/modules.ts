@@ -2,7 +2,7 @@ import { pages, roles, type RoleDef, type SessionUser } from "./meta.ts";
 
 export const catalogue = [
   { id: "people", name: "People", description: "Departments, employee records and employment history.", requires: [] },
-  { id: "contracts", name: "Contracts", description: "Contractors, agreements, renewals and expiry alerts.", requires: ["people"] },
+  { id: "contracts", name: "Contracts", description: "Vendors, agreements, renewals and expiry alerts.", requires: ["people"] },
   { id: "inventory", name: "Inventory", description: "Items, locations, lot tracking, stock journals and valuation.", requires: [] },
   { id: "purchases", name: "Purchases", description: "Vendors, quotes, orders, receiving, invoices and payments. Uses Inventory access.", requires: ["inventory"] },
   { id: "sales", name: "Sales", description: "Customers, quotes, orders, invoices, collections and credit notes. Uses Inventory access.", requires: ["inventory"] },
@@ -20,7 +20,7 @@ export const defaultModules = catalogue.map(mod => mod.id);
 export const ownership: Record<string, string> = {
   attendance:"attendance", leave:"leave", roster:"roster",
   employees: "people", departments: "people", employmentHistory: "people",
-  contractors: "contracts", contracts: "contracts", tasks: "tasks", inventory: "inventory", stockJournal: "inventory", tax:"tax", purchases:"purchases", sales:"sales", finance:"finance", payroll:"payroll",
+  vendors: "contracts", contracts: "contracts", tasks: "tasks", inventory: "inventory", stockJournal: "inventory", tax:"tax", purchases:"purchases", sales:"sales", finance:"finance", payroll:"payroll",
 };
 
 export function available(enabled: string[], table: string) {

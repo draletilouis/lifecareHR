@@ -57,7 +57,7 @@ test("actions are offered only in the right status and to the right roles", () =
 test("the party lookup follows what the contract is with", () => {
   const party = fieldOf(ctr, "partyNo");
   assert.equal(relationFor(party, { partyType: "employee" })?.table, "employees");
-  assert.equal(relationFor(party, { partyType: "contractor" })?.table, "contractors");
+  assert.equal(relationFor(party, { partyType: "vendor" })?.table, "vendors");
   assert.equal(relationFor(party, { partyType: "" }), undefined);
 });
 
@@ -90,9 +90,9 @@ test("file names are cleaned and given the real extension", () => {
   assert.equal(cleanFileName(".pdf", "pdf"), "file.pdf");
 });
 
-test("a contractor contract is never someone's own, even with a matching number", async () => {
+test("a vendor contract is never someone's own, even with a matching number", async () => {
   const { isOwnRecord } = await import("../src/shared/meta.ts");
   const joel = { employeeNo: "EMP-0004" };
   assert.ok(isOwnRecord(joel, ctr, { partyType: "employee", partyNo: "EMP-0004" }));
-  assert.ok(!isOwnRecord(joel, ctr, { partyType: "contractor", partyNo: "EMP-0004" }));
+  assert.ok(!isOwnRecord(joel, ctr, { partyType: "vendor", partyNo: "EMP-0004" }));
 });

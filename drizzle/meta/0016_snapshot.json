@@ -1,6 +1,6 @@
 {
-  "id": "0a8866de-2eb9-4264-98c6-9ca638f1f933",
-  "prevId": "25af986d-ad00-44aa-8595-57f487a6ff04",
+  "id": "25af986d-ad00-44aa-8595-57f487a6ff04",
+  "prevId": "4cb0fcff-7707-468f-929d-6e542b3a1aff",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -406,8 +406,8 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.contractors": {
-      "name": "contractors",
+    "public.vendors": {
+      "name": "vendors",
       "schema": "",
       "columns": {
         "id": {
@@ -538,9 +538,9 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "contractors_tenant_id_tenants_id_fk": {
-          "name": "contractors_tenant_id_tenants_id_fk",
-          "tableFrom": "contractors",
+        "vendors_tenant_id_tenants_id_fk": {
+          "name": "vendors_tenant_id_tenants_id_fk",
+          "tableFrom": "vendors",
           "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
@@ -554,8 +554,8 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "contractors_tenant_no_unique": {
-          "name": "contractors_tenant_no_unique",
+        "vendors_tenant_no_unique": {
+          "name": "vendors_tenant_no_unique",
           "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
@@ -1910,12 +1910,6 @@
       "name": "pay_profiles",
       "schema": "",
       "columns": {
-        "policy": {
-          "name": "policy",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "id": {
           "name": "id",
           "type": "uuid",
@@ -2037,20 +2031,6 @@
       "name": "pay_runs",
       "schema": "",
       "columns": {
-        "settlements": {
-          "name": "settlements",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "bank": {
-          "name": "bank",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::jsonb"
-        },
         "id": {
           "name": "id",
           "type": "uuid",
@@ -2164,123 +2144,6 @@
           ]
         }
       },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.pay_sources": {
-      "name": "pay_sources",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.tenant_id', true), '')::uuid"
-        },
-        "employee": {
-          "name": "employee",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "month": {
-          "name": "month",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reference": {
-          "name": "reference",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor": {
-          "name": "actor",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reviewer": {
-          "name": "reviewer",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "details": {
-          "name": "details",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "pay_sources_tenant_id_tenants_id_fk": {
-          "name": "pay_sources_tenant_id_tenants_id_fk",
-          "tableFrom": "pay_sources",
-          "tableTo": "tenants",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "pay_sources_employee_employees_id_fk": {
-          "name": "pay_sources_employee_employees_id_fk",
-          "tableFrom": "pay_sources",
-          "tableTo": "employees",
-          "columnsFrom": [
-            "employee"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false

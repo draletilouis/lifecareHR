@@ -1,6 +1,6 @@
 {
-  "id": "25af986d-ad00-44aa-8595-57f487a6ff04",
-  "prevId": "4cb0fcff-7707-468f-929d-6e542b3a1aff",
+  "id": "4cb0fcff-7707-468f-929d-6e542b3a1aff",
+  "prevId": "bc72928f-65d1-4230-af31-1d14d64518d0",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -406,8 +406,8 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.contractors": {
-      "name": "contractors",
+    "public.vendors": {
+      "name": "vendors",
       "schema": "",
       "columns": {
         "id": {
@@ -538,9 +538,9 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "contractors_tenant_id_tenants_id_fk": {
-          "name": "contractors_tenant_id_tenants_id_fk",
-          "tableFrom": "contractors",
+        "vendors_tenant_id_tenants_id_fk": {
+          "name": "vendors_tenant_id_tenants_id_fk",
+          "tableFrom": "vendors",
           "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
@@ -554,8 +554,8 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "contractors_tenant_no_unique": {
-          "name": "contractors_tenant_no_unique",
+        "vendors_tenant_no_unique": {
+          "name": "vendors_tenant_no_unique",
           "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
@@ -1756,7 +1756,7 @@
           "type": "text[]",
           "primaryKey": false,
           "notNull": true,
-          "default": "'{\"people\",\"contracts\",\"inventory\",\"purchases\",\"sales\",\"finance\",\"tax\",\"payroll\",\"tasks\"}'"
+          "default": "'{\"people\",\"contracts\",\"inventory\",\"purchases\",\"sales\",\"finance\",\"tax\",\"tasks\"}'"
         },
         "revision": {
           "name": "revision",
@@ -1899,248 +1899,6 @@
           "columns": [
             "tenant_id",
             "code"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.pay_profiles": {
-      "name": "pay_profiles",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.tenant_id', true), '')::uuid"
-        },
-        "employee": {
-          "name": "employee",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "month": {
-          "name": "month",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "base": {
-          "name": "base",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "allowance": {
-          "name": "allowance",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "deduction": {
-          "name": "deduction",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor": {
-          "name": "actor",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "revision": {
-          "name": "revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "pay_profiles_tenant_id_tenants_id_fk": {
-          "name": "pay_profiles_tenant_id_tenants_id_fk",
-          "tableFrom": "pay_profiles",
-          "tableTo": "tenants",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "pay_profiles_employee_employees_id_fk": {
-          "name": "pay_profiles_employee_employees_id_fk",
-          "tableFrom": "pay_profiles",
-          "tableTo": "employees",
-          "columnsFrom": [
-            "employee"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "pay_profiles_tenant_id_employee_month_unique": {
-          "name": "pay_profiles_tenant_id_employee_month_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "employee",
-            "month"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.pay_runs": {
-      "name": "pay_runs",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.tenant_id', true), '')::uuid"
-        },
-        "month": {
-          "name": "month",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "no": {
-          "name": "no",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "day": {
-          "name": "day",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "revision": {
-          "name": "revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "lines": {
-          "name": "lines",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "history": {
-          "name": "history",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "journal": {
-          "name": "journal",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "payment": {
-          "name": "payment",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "pay_runs_tenant_id_tenants_id_fk": {
-          "name": "pay_runs_tenant_id_tenants_id_fk",
-          "tableFrom": "pay_runs",
-          "tableTo": "tenants",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "pay_runs_tenant_id_no_unique": {
-          "name": "pay_runs_tenant_id_no_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "no"
           ]
         }
       },
@@ -3667,13 +3425,6 @@
         "full_name": {
           "name": "full_name",
           "type": "varchar(100)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "payroll_role": {
-          "name": "payroll_role",
-          "type": "varchar(12)",
           "primaryKey": false,
           "notNull": true,
           "default": "''"

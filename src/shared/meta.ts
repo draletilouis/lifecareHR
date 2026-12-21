@@ -35,7 +35,7 @@ export interface FieldDef {
   options?: { value: string; caption: string }[];
   /** For lookup fields: the table and its key field the value must exist in. */
   relation?: { table: string; field: string };
-  /** A lookup whose target table depends on another field, e.g. Party No. points at employees or contractors. */
+  /** A lookup whose target table depends on another field, e.g. Party No. points at employees or vendors. */
   /** Worked out by the server (not stored), so it cannot be filtered or sorted on. */
   computed?: boolean;
   relationSwitch?: { field: string; cases: Record<string, { table: string; field: string }> };
@@ -91,6 +91,16 @@ export interface ListPageDef {
   cardPage?: string;
   factboxes?: FactBoxKind[];
   defaultSort?: { field: string; dir: "asc" | "desc" };
+  /** A fixed filter: the list only ever shows these records, and New starts a record with these values. */
+  filter?: Record<string, string>;
+  /** Caption of the New action in menus, e.g. "New vendor contract"; defaults to "New <table caption>". */
+  newCaption?: string;
+}
+
+/** Where New on a list page goes: its card page, carrying the list's fixed values (v.<field>=value). */
+export function newRecordHref(page: ListPageDef): string {
+  const q = new URLSearchParams(Object.entries(page.filter ?? {}).map(([k, v]) => ["v." + k, v])).toString();
+  return `/p/${page.cardPage}/new${q ? "?" + q : ""}`;
 }
 
 export interface CardPageDef {
@@ -129,14 +139,14 @@ export const ROLE_OPTIONS = [
   { value: "staff", caption: "Staff" },
 ];
 
-export const CONTRACTOR_KINDS = [
+export const VENDOR_KINDS = [
   { value: "company", caption: "Company" },
   { value: "individual", caption: "Individual" },
 ];
 
 export const PARTY_TYPES = [
   { value: "employee", caption: "Employee" },
-  { value: "contractor", caption: "Contractor" },
+  { value: "vendor", caption: "Vendor" },
 ];
 
 export const CONTRACT_TYPES = [
@@ -274,19 +284,19 @@ export const tables: Record<string, TableDef> = {
       ...systemFields,
     ],
   },
-  contractors: {
-    id: "contractors",
-    caption: "Contractor",
+  vendors: {
+    id: "vendors",
+    caption: "Vendor",
     keyField: "no",
     descriptionField: "name",
-    noSeries: "CON",
+    noSeries: "VEN",
     blockedField: "blocked",
     attachments: true,
     scope: { department: "departmentCode" },
     fields: [
       { name: "no", caption: "No.", type: "code", maxLength: 20, editable: false, width: 100 },
       { name: "name", caption: "Name", type: "text", maxLength: 120, required: true, width: 240 },
-      { name: "kind", caption: "Type", type: "option", options: CONTRACTOR_KINDS, width: 110 },
+      { name: "kind", caption: "Type", type: "option", options: VENDOR_KINDS, width: 110 },
       { name: "service", caption: "Service provided", type: "text", maxLength: 120, width: 200 },
       { name: "departmentCode", caption: "Department", type: "lookup", relation: { table: "departments", field: "code" }, maxLength: 20, width: 110 },
       { name: "contactName", caption: "Contact person", type: "text", maxLength: 100, width: 160 },
@@ -321,7 +331,7 @@ export const tables: Record<string, TableDef> = {
         width: 110,
         relationSwitch: {
           field: "partyType",
-          cases: { employee: { table: "employees", field: "no" }, contractor: { table: "contractors", field: "no" } },
+          cases: { employee: { table: "employees", field: "no" }, vendor: { table: "vendors", field: "no" } },
         },
       },
       { name: "partyName", caption: "Name", type: "text", editable: false, width: 200 },
@@ -443,6 +453,30 @@ export const pages: Record<string, PageDef> = {
     factboxes: ["attachments", "recordDetails"],
     defaultSort: { field: "no", dir: "desc" },
   },
+  "employee-contracts": {
+    kind: "list",
+    id: "employee-contracts",
+    caption: "Employee Contracts",
+    table: "contracts",
+    filter: { partyType: "employee" },
+    newCaption: "New employee contract",
+    columns: ["no", "partyNo", "partyName", "contractType", "title", "status", "startDate", "endDate", "expiry"],
+    cardPage: "contract",
+    factboxes: ["attachments", "recordDetails"],
+    defaultSort: { field: "no", dir: "desc" },
+  },
+  "vendor-contracts": {
+    kind: "list",
+    id: "vendor-contracts",
+    caption: "Vendor Contracts",
+    table: "contracts",
+    filter: { partyType: "vendor" },
+    newCaption: "New vendor contract",
+    columns: ["no", "partyNo", "partyName", "contractType", "title", "status", "startDate", "endDate", "expiry"],
+    cardPage: "contract",
+    factboxes: ["attachments", "recordDetails"],
+    defaultSort: { field: "no", dir: "desc" },
+  },
   contract: {
     kind: "card",
     id: "contract",
@@ -457,22 +491,22 @@ export const pages: Record<string, PageDef> = {
     ],
     factboxes: ["attachments", "partyContracts", "recordDetails", "changeLog"],
   },
-  contractors: {
+  vendors: {
     kind: "list",
-    id: "contractors",
-    caption: "Contractors",
-    table: "contractors",
+    id: "vendors",
+    caption: "Vendors",
+    table: "vendors",
     columns: ["no", "name", "kind", "service", "departmentCode", "contactName", "phone", "blocked"],
-    cardPage: "contractor",
+    cardPage: "vendor",
     factboxes: ["partyContracts", "recordDetails"],
     defaultSort: { field: "no", dir: "asc" },
   },
-  contractor: {
+  vendor: {
     kind: "card",
-    id: "contractor",
-    caption: "Contractor Card",
-    table: "contractors",
-    listPage: "contractors",
+    id: "vendor",
+    caption: "Vendor Card",
+    table: "vendors",
+    listPage: "vendors",
     groups: [
       { caption: "General", fields: ["no", "name", "kind", "service", "departmentCode", "blocked"] },
       { caption: "Contact", fields: ["contactName", "phone", "email", "address"] },
@@ -645,8 +679,9 @@ export const roles: Record<RoleId, RoleDef> = {
       {
         caption: "Contracts",
         items: [
-          { caption: "Contracts", page: "contracts" },
-          { caption: "Contractors", page: "contractors" },
+          { caption: "Employee Contracts", page: "employee-contracts" },
+          { caption: "Vendor Contracts", page: "vendor-contracts" },
+          { caption: "Vendors", page: "vendors" },
         ],
         reports: [
           { caption: "Expiring in 30 days", page: "contracts", query: { "f.status": "active", "f.endDate": "next30" } },
@@ -712,8 +747,9 @@ export const roles: Record<RoleId, RoleDef> = {
       {
         caption: "Contracts",
         items: [
-          { caption: "Contracts", page: "contracts" },
-          { caption: "Contractors", page: "contractors" },
+          { caption: "Employee Contracts", page: "employee-contracts" },
+          { caption: "Vendor Contracts", page: "vendor-contracts" },
+          { caption: "Vendors", page: "vendors" },
         ],
         reports: [
           { caption: "Expiring in 30 days", page: "contracts", query: { "f.status": "active", "f.endDate": "next30" } },
@@ -750,7 +786,7 @@ export const roles: Record<RoleId, RoleDef> = {
     actions: [
       { caption: "New employee", page: "employee", newRecord: true },
       { caption: "New contract", page: "contract", newRecord: true },
-      { caption: "New contractor", page: "contractor", newRecord: true },
+      { caption: "New vendor", page: "vendor", newRecord: true },
     ],
   },
   head: {
@@ -759,7 +795,7 @@ export const roles: Record<RoleId, RoleDef> = {
     areas: [
       { caption: "My team", items: [{ caption: "My team", page: "employees" }] },
       { caption: "Team contracts", items: [{ caption: "Team contracts", page: "contracts" }] },
-      { caption: "Contractors", items: [{ caption: "Contractors", page: "contractors" }] },
+      { caption: "Vendors", items: [{ caption: "Vendors", page: "vendors" }] },
       { caption: "Departments", items: [{ caption: "Departments", page: "departments" }] },
     ],
     cues: [
@@ -811,7 +847,7 @@ export const permissionSets: Record<RoleId, Record<string, TablePermission>> = {
     employees: { access: "RIMD" },
     employmentHistory: { access: "R" },
     contracts: { access: "RIMD" },
-    contractors: { access: "RIMD" },
+    vendors: { access: "RIMD" },
     departments: { access: "RIMD" },
     users: { access: "RIMD" },
     noSeries: { access: "RIMD" },
@@ -821,7 +857,7 @@ export const permissionSets: Record<RoleId, Record<string, TablePermission>> = {
     employees: { access: "RIM" },
     employmentHistory: { access: "R" },
     contracts: { access: "RIMD" }, // only drafts can be deleted (see hooks)
-    contractors: { access: "RIM" },
+    vendors: { access: "RIM" },
     departments: { access: "RIMD" },
     noSeries: { access: "R" },
     changeLog: { access: "R" },
@@ -829,7 +865,7 @@ export const permissionSets: Record<RoleId, Record<string, TablePermission>> = {
   head: {
     employees: { access: "R", scope: "department", hide: ["personal", "restricted"], selfEdit: ["personal"] },
     contracts: { access: "R", scope: "department", hide: ["restricted"] },
-    contractors: { access: "R", scope: "department", hide: ["restricted"] },
+    vendors: { access: "R", scope: "department", hide: ["restricted"] },
     departments: { access: "R" },
   },
   staff: {

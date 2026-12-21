@@ -47,7 +47,7 @@ Run the migration before starting an upgraded PostgreSQL installation. The embed
 
 ## Attendance, leave and duty roster
 
-Apply migration 0017 after 0016. The local demo migrates automatically. Each organisation can turn Attendance, Leave and Duty roster on or off separately while People is enabled. Removing access preserves records. Time records and approvals are independent of payroll.
+Apply migrations through 0019 in journal order. The local demo migrates automatically. Each organisation can turn Attendance, Leave and Duty roster on or off separately while People is enabled. Removing access preserves records. Time records and approvals are independent of payroll.
 
 - **People → Leave** lets HR set yearly policies and add holidays. Weekdays exclude weekends and configured holidays. Calendar counts every date. Roster counts published shift dates. Enter policy days as a suggestion, then use **Balances → Allocate days** to post actual allowances for one person or all unallocated active staff. No statutory entitlement is assumed. Negative entries correct allocations. Use separate requests for different calendar years.
 - **Work → My leave** lets staff select dates and optional cover. Pending paid requests reserve days. A department head (or administrator) reviews first, then a different HR officer or administrator. The applicant, preparer and nominated cover cannot approve. Review history on the request. Approved requests can be cancelled by HR with a reason. The cover employee sees dates without the leave note.
@@ -59,7 +59,7 @@ For the local demo, Grace can allocate annual days, Joel can submit a leave requ
 
 ## Navigation and monthly payroll
 
-Apply migrations 0015 and 0016 in order after 0014 before upgrading a PostgreSQL installation. The local demo migrates automatically. **Work** contains tasks and personal payslips. **People** groups employee records, contracts and payroll. **Operations** opens Inventory, Sales and Purchases. **Finance** groups Accounts, Banking, Assets, Tax and Reports. Administration contains Users, numbering, modules and audit. Use Alt+Q or All menus to reach permitted pages directly.
+Apply migrations 0016 and 0017 in order after 0015 before upgrading a PostgreSQL installation. The local demo migrates automatically. **Work** contains tasks and personal payslips. **People** groups employee records, contracts and payroll. **Operations** opens Inventory, Sales and Purchases. **Finance** groups Accounts, Banking, Assets, Tax and Reports. Administration contains Users, numbering, modules and audit. Use Alt+Q or All menus to reach permitted pages directly.
 
 Payroll requires People. Assign **Payroll access** on each User Card. The preparer maintains profiles, reviews monthly inputs, submits and posts. A separate reviewer returns a run with a reason or approves it. The payment officer needs the payment permission plus Finance posting access. The module starts enabled where People is available. Ordinary HR and Finance access do not unlock the payroll register.
 
@@ -76,7 +76,7 @@ For the local Life Care demo use Daniel to prepare and post, Grace to approve an
 
 ## Finance
 
-Apply migrations 0013 and 0014 before starting the PostgreSQL app. Finance starts enabled for each organisation. Administrators can remove it and restore it without losing journals. In **Users → Finance access**, grant **View books and reports** or **Manage and post**. Administrators have full access and alone can permanently close completed days. Finance access includes historical financial activity and party names across all modules. Opening a source document also requires access to its module.
+Apply migrations 0014 and 0015 before starting the PostgreSQL app. Finance starts enabled for each organisation. Administrators can remove it and restore it without losing journals. In **Users → Finance access**, grant **View books and reports** or **Manage and post**. Administrators have full access and alone can permanently close completed days. Finance access includes historical financial activity and party names across all modules. Opening a source document also requires access to its module.
 
 Select **Finance → Chart of accounts** and an account number to inspect entries. Select a document for both sides of the posting. Operational entries are calculated from posted invoices, payments and stock movements, including those recorded before Finance was enabled. Correct these in the source module. Manual journals and expenses use GL numbers, support one linked reversal and remain in the ledger. Amounts are stored in thousandths of UGX. In the chart, debits are positive and credits are negative.
 
@@ -107,11 +107,11 @@ Open **Sales** and choose **New sale**, or open the Sample Community Clinic quot
 
 Operators can prepare quotes and orders. Managers maintain customers, post sales, record payments and issue full credit notes. Confirm refunds separately before restocking. Payment entries record activity only. The Sales VAT register uses invoice and credit dates and preserves the original rates. For withholding, record the certificate when settling a named customer's invoice in full at posting.
 
-Sales requires Inventory. Apply migration 0012 on PostgreSQL. It enables Sales for organisations with Inventory. Reopen released orders or post them before removing Sales or changing module availability for Taxes. Run `node tests/sales-smoke.mjs` against a disposable demo as described above.
+Sales requires Inventory. Apply migration 0013 on PostgreSQL. It enables Sales for organisations with Inventory. Reopen released orders or post them before removing Sales or changing module availability for Taxes. Run `node tests/sales-smoke.mjs` against a disposable demo as described above.
 
 ## Purchases
 
-Open **Purchases** beside Inventory, or use Alt+Q for purchase orders, vendors and posted invoices. The embedded Life Care demo includes a fictional vendor and an unposted quotation. Other organisations start with empty purchase lists. Apply migration 0011 before starting a PostgreSQL installation.
+Open **Purchases** beside Inventory, or use Alt+Q for purchase orders, vendors and posted invoices. The embedded Life Care demo includes a fictional vendor and an unposted quotation. Other organisations start with empty purchase lists. Apply migration 0012 before starting a PostgreSQL installation.
 
 Purchases requires Inventory and starts enabled where Inventory is active. Platform and organisation administrators can control it per organisation. Inventory viewers can see purchase costs, vendor details, statements and payments. Operators can prepare and edit quotes and draft orders. Inventory managers and organisation administrators maintain vendors, release orders, post deliveries, record payments and reverse invoices. Receive or close released and partially received orders before disabling Purchases or Tax management. Removing Purchases retains its history.
 

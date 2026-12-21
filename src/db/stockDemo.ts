@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import type { Db } from "./client.ts";
 import {updatePurchases} from "../server/purchases.ts";
 import {updateSales} from "../server/sales.ts";
-import { customers, stockItems, vendors, stockSetup, users } from "./schema.ts";
+import { customers, stockItems, purchaseVendors as vendors, stockSetup, users } from "./schema.ts";
 import { settings } from "../server/modules.ts";
 import { updateInventory } from "../server/inventory.ts";
 import type { SessionUser } from "../shared/meta.ts";

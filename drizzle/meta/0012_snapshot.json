@@ -1,6 +1,6 @@
 {
-  "id": "6dd7fbd4-2b78-4954-90ea-1ee99687827d",
-  "prevId": "bb249c32-7f24-48e2-ad10-3f8eb36d1348",
+  "id": "bb249c32-7f24-48e2-ad10-3f8eb36d1348",
+  "prevId": "71a1d18e-2329-441b-8bc1-3c7b7849c90b",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -406,8 +406,8 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.contractors": {
-      "name": "contractors",
+    "public.vendors": {
+      "name": "vendors",
       "schema": "",
       "columns": {
         "id": {
@@ -538,9 +538,9 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "contractors_tenant_id_tenants_id_fk": {
-          "name": "contractors_tenant_id_tenants_id_fk",
-          "tableFrom": "contractors",
+        "vendors_tenant_id_tenants_id_fk": {
+          "name": "vendors_tenant_id_tenants_id_fk",
+          "tableFrom": "vendors",
           "tableTo": "tenants",
           "columnsFrom": [
             "tenant_id"
@@ -554,8 +554,8 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "contractors_tenant_no_unique": {
-          "name": "contractors_tenant_no_unique",
+        "vendors_tenant_no_unique": {
+          "name": "vendors_tenant_no_unique",
           "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
@@ -799,138 +799,6 @@
       "uniqueConstraints": {
         "contracts_tenant_no_unique": {
           "name": "contracts_tenant_no_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "no"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.sales_customers": {
-      "name": "sales_customers",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.tenant_id', true), '')::uuid"
-        },
-        "no": {
-          "name": "no",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "phone": {
-          "name": "phone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "email": {
-          "name": "email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "address": {
-          "name": "address",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "tin": {
-          "name": "tin",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "terms": {
-          "name": "terms",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "credit_limit": {
-          "name": "credit_limit",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "wholesale": {
-          "name": "wholesale",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "blocked": {
-          "name": "blocked",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "revision": {
-          "name": "revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "sales_customers_tenant_id_tenants_id_fk": {
-          "name": "sales_customers_tenant_id_tenants_id_fk",
-          "tableFrom": "sales_customers",
-          "tableTo": "tenants",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "sales_customers_tenant_id_no_unique": {
-          "name": "sales_customers_tenant_id_no_unique",
           "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
@@ -1417,7 +1285,7 @@
           "type": "text[]",
           "primaryKey": false,
           "notNull": true,
-          "default": "'{\"people\",\"contracts\",\"inventory\",\"purchases\",\"sales\",\"tax\",\"tasks\"}'"
+          "default": "'{\"people\",\"contracts\",\"inventory\",\"purchases\",\"tax\",\"tasks\"}'"
         },
         "revision": {
           "name": "revision",
@@ -1994,266 +1862,6 @@
           "columns": [
             "tenant_id",
             "no"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.sales_documents": {
-      "name": "sales_documents",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.tenant_id', true), '')::uuid"
-        },
-        "no": {
-          "name": "no",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "customer_id": {
-          "name": "customer_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "customer": {
-          "name": "customer",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "location": {
-          "name": "location",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reference": {
-          "name": "reference",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "notes": {
-          "name": "notes",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "lines": {
-          "name": "lines",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "tax": {
-          "name": "tax",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "gross": {
-          "name": "gross",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "payable": {
-          "name": "payable",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "cost": {
-          "name": "cost",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "journal_id": {
-          "name": "journal_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "invoice": {
-          "name": "invoice",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "posted": {
-          "name": "posted",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "due": {
-          "name": "due",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "posted_by": {
-          "name": "posted_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "payments": {
-          "name": "payments",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "credit": {
-          "name": "credit",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "credited": {
-          "name": "credited",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "revision": {
-          "name": "revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "sales_documents_tenant_id_tenants_id_fk": {
-          "name": "sales_documents_tenant_id_tenants_id_fk",
-          "tableFrom": "sales_documents",
-          "tableTo": "tenants",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "sales_documents_customer_id_sales_customers_id_fk": {
-          "name": "sales_documents_customer_id_sales_customers_id_fk",
-          "tableFrom": "sales_documents",
-          "tableTo": "sales_customers",
-          "columnsFrom": [
-            "customer_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "sales_documents_journal_id_stock_journals_id_fk": {
-          "name": "sales_documents_journal_id_stock_journals_id_fk",
-          "tableFrom": "sales_documents",
-          "tableTo": "stock_journals",
-          "columnsFrom": [
-            "journal_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "sales_documents_journal_id_unique": {
-          "name": "sales_documents_journal_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "journal_id"
-          ]
-        },
-        "sales_documents_tenant_id_no_unique": {
-          "name": "sales_documents_tenant_id_no_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "no"
-          ]
-        },
-        "sales_documents_tenant_id_invoice_unique": {
-          "name": "sales_documents_tenant_id_invoice_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "invoice"
-          ]
-        },
-        "sales_documents_tenant_id_credit_unique": {
-          "name": "sales_documents_tenant_id_credit_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "credit"
           ]
         }
       },

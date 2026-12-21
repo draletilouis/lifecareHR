@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import type { Db } from "./client.ts";
 import { eq } from "drizzle-orm";
-import { payProfiles,contractors, contracts, departments, employees, employmentHistory, noSeries, tenants, users } from "./schema.ts";
+import { payProfiles,vendors, contracts, departments, employees, employmentHistory, noSeries, tenants, users } from "./schema.ts";
 import { ensureTenant, inTenant } from "./tenancy.ts";
 import { kampalaToday } from "../shared/validate.ts";
 import { getNextNo } from "../server/noSeries.ts";
@@ -90,7 +90,7 @@ export async function seedTenant(db: Db, opts: { admin?: { email: string; passwo
     { code: "STKDOC", description: "Item journals", prefix: "IJ-", digits: 5, yearly:true },
     { code: "WORK", description: "Tasks & Inquiries", prefix: "WK-", digits: 4, yearly: true },
     { code: "EMP", description: "Employees", prefix: "EMP-", digits: 4 },
-    { code: "CON", description: "Contractors", prefix: "CON-", digits: 4 },
+    { code: "VEN", description: "Vendors", prefix: "VEN-", digits: 4 },
     { code: "CTR", description: "Contracts", prefix: "CTR-", digits: 4, yearly: true },
     { code: "LEAVE", description: "Leave requests", prefix: "LV-", digits: 4, yearly: true },
     { code: "PAYROLL", description: "Payroll runs", prefix: "PAY-", digits: 2, yearly: true },
@@ -197,8 +197,8 @@ function shift(days: number) {
   return d.toISOString().slice(0, 10);
 }
 
-// Fictional contractors. [name, kind, service, department, contact, phone]
-const sampleContractors: [string, string, string, string, string, string][] = [
+// Fictional vendors. [name, kind, service, department, contact, phone]
+const sampleVendors: [string, string, string, string, string, string][] = [
   ["Arua Clean Services Ltd", "company", "Cleaning and laundry", "ADMIN", "Betty Avako", "+256 777 210331"],
   ["Dr. Ronald Ejua", "individual", "Locum surgeon", "OPD", "Dr. Ronald Ejua", "+256 782 449120"],
   ["Nile Guard Security Ltd", "company", "Security guarding", "ADMIN", "Charles Adriko", "+256 703 118640"],
@@ -222,23 +222,23 @@ const sampleContracts: [string, string, string, string, number, number | null, n
   ["employee", "EMP-0010", "fixed_term", "Medical Officer", -353, 12, 3_800_000, "month", "active"],
   ["employee", "EMP-0011", "permanent", "Clinical Officer", -900, null, 1_900_000, "month", "active"],
   ["employee", "EMP-0012", "fixed_term", "Maintenance Technician", -275, 90, 900_000, "month", "active"],
-  ["contractor", "CON-0001", "service", "Cleaning and laundry", -300, 65, 4_500_000, "month", "active"],
-  ["contractor", "CON-0002", "locum", "Locum surgeon", -60, 5, 350_000, "session", "active"],
-  ["contractor", "CON-0003", "service", "Security guarding", -368, -3, 3_200_000, "month", "active"],
-  ["contractor", "CON-0004", "service", "Laboratory equipment maintenance", 7, 372, 9_000_000, "total", "draft"],
+  ["vendor", "VEN-0001", "service", "Cleaning and laundry", -300, 65, 4_500_000, "month", "active"],
+  ["vendor", "VEN-0002", "locum", "Locum surgeon", -60, 5, 350_000, "session", "active"],
+  ["vendor", "VEN-0003", "service", "Security guarding", -368, -3, 3_200_000, "month", "active"],
+  ["vendor", "VEN-0004", "service", "Laboratory equipment maintenance", 7, 372, 9_000_000, "total", "draft"],
 ];
 
 export async function seedContracts(db: Db) {
-  if (await isEmpty(db, contractors)) {
-    for (const [name, kind, service, dept, contact, phone] of sampleContractors) {
-      await db.insert(contractors).values({ no: await getNextNo(db, "CON"), name, kind, service, departmentCode: dept, contactName: contact, phone });
+  if (await isEmpty(db, vendors)) {
+    for (const [name, kind, service, dept, contact, phone] of sampleVendors) {
+      await db.insert(vendors).values({ no: await getNextNo(db, "VEN"), name, kind, service, departmentCode: dept, contactName: contact, phone });
     }
   }
   if (!(await isEmpty(db, contracts))) return;
   const emps = await db.select({ no: employees.no, name: employees.fullName, dept: employees.departmentCode }).from(employees);
-  const cons = await db.select({ no: contractors.no, name: contractors.name, dept: contractors.departmentCode }).from(contractors);
+  const vens = await db.select({ no: vendors.no, name: vendors.name, dept: vendors.departmentCode }).from(vendors);
   for (const [partyType, partyNo, type, title, start, end, amount, basis, status] of sampleContracts) {
-    const party = (partyType === "employee" ? emps : cons).find((x) => x.no === partyNo);
+    const party = (partyType === "employee" ? emps : vens).find((x) => x.no === partyNo);
     if (!party) continue;
     await db.insert(contracts).values({
       no: await getNextNo(db, "CTR"),

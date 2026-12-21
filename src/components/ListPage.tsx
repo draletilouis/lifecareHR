@@ -47,7 +47,7 @@ import {
   ArrowDownload20Regular,
   Checkmark16Regular,
 } from "@fluentui/react-icons";
-import { isUnlocked, canDelete, canInsert, canWrite, fieldOf, fieldVisible, isOwnRecord, permissionFor, tables, type FieldDef, type ListPageDef } from "@/shared/meta";
+import { isUnlocked, canDelete, canInsert, canWrite, fieldOf, fieldVisible, isOwnRecord, newRecordHref, permissionFor, tables, type FieldDef, type ListPageDef } from "@/shared/meta";
 import { displayValue } from "@/shared/validate";
 import { fetchList, useDelete, usePagedList, type Row } from "@/lib/api";
 import { TOASTER_ID } from "@/app/providers";
@@ -162,7 +162,7 @@ export function ListPage({ page }: { page: ListPageDef }) {
   const { state, update } = useListState();
   const sort = state.sort || page.defaultSort?.field || table.keyField;
   const dir = state.sort ? state.dir : (page.defaultSort?.dir ?? "asc");
-  const query = { q: state.q, sort, dir, filters: state.filters, limit: PAGE_SIZE };
+  const query = { q: state.q, sort, dir, filters: { ...state.filters, ...page.filter }, limit: PAGE_SIZE };
   const { data: result, isFetching, error, refetch, fetchNextPage, hasNextPage } = usePagedList(table.id, query);
   const data = result?.pages[0];
   const rows = useMemo(() => result?.pages.flatMap(p => p.rows) ?? [], [result]);
@@ -188,7 +188,7 @@ export function ListPage({ page }: { page: ListPageDef }) {
   const gridRef = useRef<HTMLDivElement>(null);
   const available = page.columns.map((c) => fieldOf(table, c)).filter((f) => visibleField(user, table.id, f.name) && fieldVisible(user.role, table, f));
   const columns = available.filter(c => c.name === table.keyField || !prefs.hidden.includes(c.name));
-  const filterable = table.fields.filter((f) => f.type !== "guid" && !f.computed && visibleField(user, table.id, f.name) && fieldVisible(user.role, table, f));
+  const filterable = table.fields.filter((f) => f.type !== "guid" && !f.computed && !(f.name in (page.filter ?? {})) && visibleField(user, table.id, f.name) && fieldVisible(user.role, table, f));
 
   const frequent = [table.keyField, table.descriptionField, "status", "departmentCode", "endDate", "blocked", ...page.columns.slice(0, 3)];
   const shown = filterable.filter(f => frequent.includes(f.name) || state.filters[f.name] || extraFilters.includes(f.name));
@@ -217,8 +217,8 @@ export function ListPage({ page }: { page: ListPageDef }) {
     [cardHref, router],
   );
   const newRecord = useCallback(() => {
-    if (mayInsert && page.cardPage) router.push(`/p/${page.cardPage}/new`);
-  }, [mayInsert, page.cardPage, router]);
+    if (mayInsert && page.cardPage) router.push(newRecordHref(page));
+  }, [mayInsert, page, router]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

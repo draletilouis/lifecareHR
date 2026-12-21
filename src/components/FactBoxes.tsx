@@ -212,14 +212,14 @@ export function Attachments({ table, row, editable }: { table: TableDef; row: Ro
   );
 }
 
-/** Contracts of the employee or contractor (on a contract: the party's other contracts). */
+/** Contracts of the employee or vendor (on a contract: the party's other contracts). */
 function PartyContracts({ table, row }: { table: TableDef; row: Row }) {
   const s = useStyles();
   const party =
     table.id === "employees"
       ? { partyType: "employee", partyNo: String(row.no ?? "") }
-      : table.id === "contractors"
-        ? { partyType: "contractor", partyNo: String(row.no ?? "") }
+      : table.id === "vendors"
+        ? { partyType: "vendor", partyNo: String(row.no ?? "") }
         : { partyType: String(row.partyType ?? ""), partyNo: String(row.partyNo ?? "") };
   const { data } = useList("contracts", { filters: party, sort: "startDate", dir: "desc", limit: 6 }, !!party.partyNo);
   const status = fieldOf(tables.contracts, "status");

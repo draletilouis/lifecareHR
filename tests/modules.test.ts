@@ -52,7 +52,7 @@ test("module administration, isolation, notifications and two-person review", as
   assert.ok(moduleRole(a).areas.some(area => area.items.some(i => i.page === "tasks")));
   assert.ok(!moduleRole(a).areas.some(area => area.items.some(i => i.page === "contracts")));
   assert.ok(!moduleRole(requester).actions.some(i => i.page === "modules"));
-  await assert.rejects(inTenant(db,a.tenantId,tx => guard(tx,a,"contractors")),/disabled/);
+  await assert.rejects(inTenant(db,a.tenantId,tx => guard(tx,a,"vendors")),/disabled/);
   await inTenant(db,b.tenantId,tx => guard(tx,b,"contracts"));
   await change(b,"tasks",false);
   b.moduleRevision++;
