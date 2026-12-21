@@ -171,7 +171,7 @@ export async function updateFinance(db:Db,user:SessionUser,input:Input){
   let lines:Line[]=[],reverses:string|null=null;
   if(action==="Reverse"){
     const original=posted.find(j=>j.no===input.no);
-    if(!original||!["Journal","Expense"].includes(original.source)||original.reverses||posted.some(j=>j.reverses===input.no)||day<original.day)
+    if(!original||!["Journal","Expense","Cash receipt","Fund transfer"].includes(original.source)||original.reverses||posted.some(j=>j.reverses===input.no)||day<original.day)
       throw new UserError("Choose an unreversed manual entry and a date on or after its posting date.");
     lines=opposite(original.lines);
     reverses=original.no;
@@ -180,6 +180,14 @@ export async function updateFinance(db:Db,user:SessionUser,input:Input){
     if(!funds.includes(bank)||!accounts.some(a=>a.code===code&&a.kind==="Expense")||controlled.includes(code)||!amount)
       throw new UserError("Select an expense, payment account and amount.");
     lines=[{code,amount},{code:bank,amount:-amount}];
+  }else if(action==="Receipt"||action==="Transfer"){
+    // Cashbook: money received into a fund, or moved between two funds.
+    await guard(db,user,"cashbook");
+    const fund=required(input.bank),amount=money(input.amount),from=required(input.code);
+    if(!funds.includes(fund)||!amount) throw new UserError("Select the receiving cash or bank account and an amount.");
+    if(action==="Transfer"?!funds.includes(from)||from===fund:!accounts.some(a=>a.code===from&&["Income","Liability","Equity"].includes(a.kind))||controlled.includes(from)||taxAccounts.includes(from))
+      throw new UserError(action==="Transfer"?"Choose two different cash or bank accounts.":"Choose what the money is for: an income, liability or equity account.");
+    lines=[{code:fund,amount},{code:from,amount:-amount}];
   }else if(action==="Journal"){
     if(!Array.isArray(input.lines)||input.lines.length<2||input.lines.length>50) throw new UserError("Enter 2–50 journal lines.");
     lines=input.lines.map((l:Input)=>{
@@ -192,7 +200,7 @@ export async function updateFinance(db:Db,user:SessionUser,input:Input){
   }else throw new UserError("Unknown finance action.");
   if(total(lines)!==0||new Set(lines.map(l=>l.code)).size<2) throw new UserError("Balance debits and credits across at least two accounts.");
   const no=await getNextNo(db,"GL");
-  await db.insert(financeEntries).values({id,no,day,description,reference,actor,source:action,reverses,lines});
+  await db.insert(financeEntries).values({id,no,day,description,reference,actor,source:action==="Transfer"?"Fund transfer":action==="Receipt"?"Cash receipt":action,reverses,lines});
   return audit(no,day+" · "+description,id);
 }
 

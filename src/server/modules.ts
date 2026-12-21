@@ -1,6 +1,6 @@
 import { and, eq, inArray, ne } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
-import { changeLogEntries, moduleSettings, payRuns, purchaseOrders, requisitions, sales, stockJournals, transferOrders, workItems } from "../db/schema.ts";
+import { changeLogEntries, expenseClaims, moduleSettings, payRuns, purchaseOrders, requisitions, sales, salesReturns, stockJournals, transferOrders, workItems } from "../db/schema.ts";
 import type { SessionUser } from "../shared/meta.ts";
 import { available, catalogue } from "../shared/modules.ts";
 import { UserError } from "./errors.ts";
@@ -73,6 +73,16 @@ export async function applyModule(db: Db, tenantId: string, actor: string, input
   if(!input.enabled&&mod.id==="supplies"){
     const [open]=await db.select({id:requisitions.id}).from(requisitions).where(inArray(requisitions.status,["Submitted","Approved"])).limit(1);
     if(open) throw new UserError("Decide, issue or close open requisitions before removing Department supplies.",409);
+  }
+  if(!input.enabled&&mod.id==="expenses"){
+    const [open]=await db.select({id:expenseClaims.id}).from(expenseClaims).where(inArray(expenseClaims.status,["Submitted","Approved"])).limit(1);
+    if(open) throw new UserError("Decide and pay open expense claims before removing Expense claims.",409);
+  }
+  if(!input.enabled&&(mod.id==="sales"||mod.id==="services")){
+    const [pending]=await db.select({id:salesReturns.id}).from(salesReturns).where(eq(salesReturns.status,"Requested")).limit(1);
+    if(pending&&mod.id==="sales") throw new UserError("Approve or reject pending sales returns before removing Sales.",409);
+    const open=await db.select({lines:sales.lines}).from(sales).where(inArray(sales.status,["Quote","Draft","Released"]));
+    if(mod.id==="services"&&open.some(s=>s.lines.some(l=>l.service))) throw new UserError("Post or cancel open sales with service lines before removing Services.",409);
   }
   for(const m of catalogue) {
     const missing=m.requires.find(key=>!enabled.has(key));

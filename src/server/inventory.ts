@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { initialTax } from "../shared/tax.ts";
 import { saveTaxSetup, receiptTax, taxCode } from "./tax.ts";
-import { changeLogEntries, purchaseInvoices, sales, stockEntries, stockItems, stockJournals, stockSetup } from "../db/schema.ts";
+import { changeLogEntries, purchaseInvoices, sales, salesReturns, stockEntries, stockItems, stockJournals, stockSetup } from "../db/schema.ts";
 import { kampalaToday } from "../shared/validate.ts";
 import { expired, nearExpiry, summarise, autoLot, inbound, kinds, keyOf, type StockLine } from "../shared/inventory.ts";
 import type { SessionUser } from "../shared/meta.ts";
@@ -226,6 +226,8 @@ export async function updateInventory(db:Db,user:SessionUser,input:Input,source?
     await postLines(db,doc,items,user.fullName);
     status="Posted";
   } else if (action==="Reverse" && doc.status==="Posted") {
+    const [saleReturn]=await db.select({no:salesReturns.no}).from(salesReturns).where(eq(salesReturns.journalId,id));
+    if(saleReturn) throw new UserError("This journal restocks sales return "+saleReturn.no+" and cannot be reversed here.",409);
     const linked=await linkedDocument(db,id);
     if(linked) throw new UserError("This journal belongs to "+linked+". Correct it there with a return, rejection or write-off.",409);
     const [sale]=await db.select({id:sales.id}).from(sales).where(eq(sales.journalId,id));

@@ -38,6 +38,8 @@ test("sales, credit limits, VAT, payments, returns and isolation",async()=>{
     const stock=(action:string,data:object)=>inTenant(db,a.tenantId,tx=>updateInventory(tx,a,{action,...data}));
     const toggle=(id:string)=>inTenant(db,a.tenantId,tx=>changeModule(tx,a,{id,enabled:false,revision:a.moduleRevision}));
 
+    // This test predates discount limits and gives a third off.
+    await act("SalesSetup",{discountCap:50,overrideCap:50});
     await assert.rejects(act("Save",{},viewer),/permission/);
     const {id:customerId}=await act("Customer",{name:"Buyer",terms:14,creditLimit:2000});
     const {id:itemId}=await stock("Item",{name:"Supply",unit:"PCS",pack:"BOX",factor:10,category:"GENERAL",cost:60,tracked:true,price:150});
@@ -118,6 +120,7 @@ test("sales, credit limits, VAT, payments, returns and isolation",async()=>{
     je.lines[1].credit=10;
     await manual(je);
     assert.equal(balances((await books()).entries)("1010"),10000);
+    await toggle("services");a.moduleRevision++;
     await toggle("sales");a.moduleRevision++;
     await assert.rejects(read(),/disabled/);
   } finally {await pg.close();}

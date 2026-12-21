@@ -8,12 +8,15 @@ export const catalogue = [
   { id: "supplies", name: "Department supplies", description: "Ward and department requisitions, head approval, issue from stores, returns and consumption by cost centre.", requires: ["inventory", "people"] },
   { id: "purchases", name: "Purchases", description: "Vendors, quotes, orders, receiving, invoices and payments. Uses Inventory access.", requires: ["inventory"] },
   { id: "sales", name: "Sales", description: "Customers, quotes, orders, invoices, collections and credit notes. Uses Inventory access.", requires: ["inventory"] },
+  { id: "services", name: "Services", description: "A catalogue of priced services sold on the same invoices as stock, without stock movements.", requires: ["sales"] },
   { id: "finance", name: "Finance", description: "Accounting, bank reconciliation, fixed assets, tax filing and financial reports. Includes financial history across modules.", requires: [] },
   { id: "tax", name: "Tax management", description: "VAT codes, receipt tax, withholding and tax registers in Inventory.", requires: [] },
   { id:"payroll", name:"Payroll", description:"Monthly pay runs, independent approval and private payslips. Assign Payroll access on user cards.", requires:["people"] },
   { id:"attendance", name:"Attendance", description:"Biometric CSV imports, clocking, daily registers and corrections.", requires:["people"] },
   { id:"leave", name:"Leave", description:"Requests, cover, approvals, annual allowances and ledger.", requires:["people"] },
   { id:"roster", name:"Duty roster", description:"Shift planning, publication and swaps.", requires:["people"] },
+  { id: "expenses", name: "Expense claims", description: "Staff claim money spent for the organisation with receipts. Someone else approves, Finance reimburses.", requires: [] },
+  { id: "cashbook", name: "Cashbook", description: "Cash and bank accounts with running balances: receipts, payments and transfers between funds.", requires: ["finance"] },
   { id: "tasks", name: "Tasks & Inquiries", description: "Assign work, answer questions, attach evidence and approve results.", requires: [] },
 ];
 
@@ -22,7 +25,7 @@ export const defaultModules = catalogue.map(mod => mod.id);
 export const ownership: Record<string, string> = {
   attendance:"attendance", leave:"leave", roster:"roster",
   employees: "people", departments: "people", employmentHistory: "people",
-  vendors: "contracts", contracts: "contracts", tasks: "tasks", inventory: "inventory", transfers: "transfers", requisitions: "supplies", stockJournal: "inventory", tax:"tax", purchases:"purchases", sales:"sales", finance:"finance", payroll:"payroll",
+  vendors: "contracts", contracts: "contracts", tasks: "tasks", inventory: "inventory", transfers: "transfers", requisitions: "supplies", services: "services", expenses: "expenses", cashbook: "cashbook", stockJournal: "inventory", tax:"tax", purchases:"purchases", sales:"sales", finance:"finance", payroll:"payroll",
 };
 
 export function available(enabled: string[], table: string) {
@@ -62,6 +65,10 @@ export function canSell(user:SessionUser) {
 
 export function canFinance(user:SessionUser){
   return user.modules.includes("finance")&&(user.role==="admin"||["view","post"].includes(user.financeRole??""));
+}
+
+export function canCashbook(user:SessionUser){
+  return canFinance(user)&&user.modules.includes("cashbook");
 }
 
 export function payrollAccess(u:SessionUser){
@@ -117,6 +124,7 @@ export function moduleRole(user: SessionUser): RoleDef {
     ...(canRequisition(user)&&canSeeStock(user)?[{page:"supplies",caption:"Department supplies"}]:[])
   ];
   if(canRequisition(user)&&!canSeeStock(user)) work.items.push({page:"supplies",caption:"Department supplies"});
+  if(user.modules.includes("expenses")) work.items.push({page:"expenses",caption:"Expense claims"});
   if(work.items.length) areas.push(work);
   if(people.items.length) areas.push(people);
   if(operations.length){
@@ -125,7 +133,7 @@ export function moduleRole(user: SessionUser): RoleDef {
   }
   if(canFinance(user)){
     const item={page:"finance",caption:"Finance"};
-    areas.push({caption:"Finance",items:[item]});
+    areas.push({caption:"Finance",items:[item,...(canCashbook(user)?[{page:"cashbook",caption:"Cashbook"}]:[])]});
     actions.push(item);
   }
   if(admin.items.length) areas.push(admin);

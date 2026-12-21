@@ -54,7 +54,7 @@ function readLines(form: FormData) {
   return lines;
 }
 
-function Shell({ title, filters, view, setView, counts, onNew, newLabel, children, selected, close, panel, search, setSearch }: {
+export function Shell({ title, filters, view, setView, counts, onNew, newLabel, children, selected, close, panel, search, setSearch }: {
   title: string; filters: string[]; view: string; setView: (v: string) => void; counts: Record<string, number>; onNew?: () => void; newLabel: string;
   children: ReactNode; selected: string; close: () => void; panel: ReactNode; search: string; setSearch: (s: string) => void;
 }) {
@@ -75,7 +75,7 @@ function Shell({ title, filters, view, setView, counts, onNew, newLabel, childre
   </div>;
 }
 
-function Table({ head, rows, label }: { head: string[]; rows: ReactNode[][]; label: string }) {
+export function Table({ head, rows, label }: { head: string[]; rows: ReactNode[][]; label: string }) {
   return <div className="sp-scroll"><table className="sp-table" aria-label={label}>
     <thead><tr>{head.map((h, i) => <th key={h} className={i > 1 ? "num" : ""}>{h}</th>)}</tr></thead>
     <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className={j > 1 ? "num" : ""}>{c}</td>)}</tr>)}</tbody>

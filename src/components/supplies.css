@@ -8,3 +8,9 @@
 .sp-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .workspace .sp-qty { width: 86px; text-align: right; padding: 4px 6px; }
 @media(max-width: 820px) { .sp-line { grid-template-columns: 1fr 90px auto; } }
+.cb-funds { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin: 0 0 14px; }
+.cb-funds button { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border: 1px solid #d7e1ec; border-radius: 4px; background: #fff; cursor: pointer; font: inherit; }
+.cb-funds button[aria-pressed="true"] { border-color: #0f6cbd; box-shadow: inset 3px 0 0 #0f6cbd; }
+.cb-funds small { color: #52647b; }
+.cb-funds span { font-variant-numeric: tabular-nums; font-size: 16px; }
+.sl-return { border: 1px solid #d7e1ec; border-radius: 4px; padding: 10px 12px; margin: 12px 0; display: grid; gap: 8px; }

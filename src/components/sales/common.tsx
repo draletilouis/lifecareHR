@@ -5,7 +5,7 @@ import {methods} from "@/shared/purchases";
 import {num,type Save} from "../inventory/common";
 
 export type Data=Awaited<ReturnType<typeof readSales>>;
-export type View="orders"|"customers"|"invoices"|"tax";
+export type View="orders"|"customers"|"services"|"invoices"|"returns"|"tax";
 export type Props={data:Data;manager:boolean;write:boolean;save:Save;open:(tab:View,id?:string,customer?:string)=>void;discard:()=>boolean};
 export const amount=(n:number)=>num(n/1000);
 export function PaymentFields(){

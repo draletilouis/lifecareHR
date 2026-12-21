@@ -2,7 +2,8 @@
 import {canFinance} from "@/shared/modules";
 import Link from "next/link";
 import {useState} from "react";
-import {balance,saleStatus,type Customer,type Sale} from "@/shared/sales";
+import {balance,returnedQuantities,saleStatus,type Customer,type Sale} from "@/shared/sales";
+import {methods} from "@/shared/purchases";
 import {kampalaToday} from "@/shared/validate";
 import {taxTotals,treatments} from "@/shared/tax";
 import {badge,download,Grid,formValues,num} from "../inventory/common";
@@ -98,7 +99,9 @@ export function Document(props:Props&{doc?:Sale}){
   const stale=(s.tax?.revision??null)!==(data.tax?.revision??null);
   const run=(action:string)=>save({action,id:s.id,revision:s.revision,taxRevision:data.tax?.revision},()=>set(""));
   const state=saleStatus(s,kampalaToday());
-  const journal=data.entries.filter(e=>e.journalId===s.journalId&&e.kind==="Issue");
+  const journal=data.entries.filter(e=>s.journalId&&e.journalId===s.journalId&&e.kind==="Issue");
+  const returns=data.returns.filter(r=>r.saleId===s.id);
+  const pending=returns.some(r=>r.status==="Requested");
   return <>
     <div className="iv-bar">
       <h2>{s.invoice?"Sales invoice · "+s.invoice:(quote?"Sales quote · ":"Sales order · ")+s.no} {badge(state,state==="Paid"?"green":state==="Overdue"?"red":"")}</h2>
@@ -110,7 +113,8 @@ export function Document(props:Props&{doc?:Sale}){
         {manager&&draft&&!stale&&<button onClick={()=>run("Release")}>Release</button>}
         {manager&&released&&<button onClick={()=>run("Reopen")}>Reopen</button>}
         {manager&&(draft||released)&&!stale&&<button className="iv-primary" onClick={()=>set("Post")}>Post invoice</button>}
-        {manager&&posted&&<button onClick={()=>set("Credit")}>Credit &amp; restock</button>}
+        {write&&posted&&!pending&&s.payable===s.gross&&<button onClick={()=>set("Return")}>Return items</button>}
+        {manager&&posted&&!returns.some(r=>r.status!=="Rejected")&&<button onClick={()=>set("Credit")}>Credit entire invoice</button>}
         {manager&&posted&&balance(s)>0&&<button className="iv-primary" onClick={()=>set("Collect")}>Record payment</button>}
       </>}
     </div>
@@ -120,7 +124,8 @@ export function Document(props:Props&{doc?:Sale}){
     {s.notes&&<p>{s.notes}</p>}
     {stale&&(draft||quote||released)&&<p role="alert">Tax settings changed. {released?"Reopen, then edit":"Edit"} and save before posting.</p>}
     {s.credit&&<p>Credit note {s.credit} · {s.credited} · {s.reason} · All stock restored. Original payments void.</p>}
-    {mode&&<Process {...props} doc={s} action={mode} back={back}/>}
+    {s.override&&<p>Discount above {data.config.discountCap}% approved by {s.overrideBy}: {s.override}</p>}
+    {mode==="Return"?<ReturnForm {...props} doc={s} back={back}/>:mode&&<Process {...props} doc={s} action={mode} back={back}/>}
     <Grid name="Sales lines" head={["Item","Description","Quantity","Unit","Unit price","Discount",...(s.tax?["Treatment","VAT"]:[]),"Gross"]}
       rows={s.lines.map((l,n)=>{
         const t=s.tax?.lines[n];
@@ -131,16 +136,64 @@ export function Document(props:Props&{doc?:Sale}){
       <strong>Total UGX {amount(s.gross)}</strong>{s.invoice&&" · Outstanding UGX "+amount(balance(s))}</p>
     {s.tax?.withholdingRate?<p>Withheld UGX {amount(s.tax.totals.withheld)} · Certificate {s.tax.certificate}</p>:null}
     {s.invoice&&<>
+      {returns.length>0&&<Returns {...props} doc={s}/>}
       <h3>Payments</h3>
       <Grid name="Payments" head={["Date","Method","Reference","Amount","Recorded by"]} rows={s.payments.map(p=>[p.date,p.method,p.reference,amount(p.amount),p.by])} empty="No payments recorded."/>
       <div className="sl-internal">
-        <h3>Stock issue</h3>
-        <Link href={"/p/inventory?view=journals&id="+s.journalId}>Open inventory journal</Link>
-        {canFinance(user)&&<> · <Link href={"/p/finance?view=ledger&journal="+s.journalId}>G/L entries</Link></>}
+        <h3>{s.journalId?"Stock issue":"Services only · no stock issued"}</h3>
+        {s.journalId&&<Link href={"/p/inventory?view=journals&id="+s.journalId}>Open inventory journal</Link>}
+        {canFinance(user)&&<>{s.journalId&&" · "}<Link href={"/p/finance?view=ledger&journal="+(s.journalId??s.id)}>G/L entries</Link></>}
         {s.tax&&<> · <Link href="/p/sales?view=tax">Sales VAT register</Link></>}
         <p>{journal.map(e=>[e.lot||"Untracked",num(-e.quantity/1000),data.items.find(i=>i.id===e.itemId)?.name].join(" · ")).join(" / ")}</p>
         {manager&&!s.credit&&<p>Cost UGX {amount(s.cost)} {s.tax&&" · Gross profit UGX "+amount(s.tax.totals.net-s.cost)}</p>}
       </div>
     </>}
+  </>;
+}
+
+// Ask for a partial return: how much of each line comes back, and whether the goods can be sold again.
+function ReturnForm({doc:s,data,save,open,back}:Props&{doc:Sale;back:()=>void}){
+  const taken=returnedQuantities(data.returns.filter(r=>r.saleId===s.id));
+  const left=s.lines.map((l,n)=>Math.round(l.quantity*1000)-(taken.get(n)??0));
+  return <form className="iv-confirm" onSubmit={e=>{
+    e.preventDefault();
+    const f=new FormData(e.currentTarget);
+    const lines=s.lines.map((_,n)=>({index:n,quantity:String(f.get("q"+n)??""),restock:f.get("r"+n)==="on"})).filter(l=>Number(l.quantity)>0);
+    save({action:"Return",id:s.id,revision:s.revision,reason:f.get("reason"),lines},()=>open("invoices",s.id));
+  }}>
+    <strong>Return items</strong>
+    <p>A different manager approves the return. The invoice is credited for what comes back; anything already paid beyond the new total is refunded once.</p>
+    <div className="sl-return">{s.lines.map((l,n)=>left[n]>0&&<div key={n} className="iv-fields">
+      <strong>{l.no} · {l.name}</strong>
+      <label>Quantity to return ({l.unit}, up to {num(left[n]/1000)})<input name={"q"+n} type="number" min="0" step=".001" max={left[n]/1000} defaultValue="0"/></label>
+      {!l.service&&<label className="iv-check"><input type="checkbox" name={"r"+n} defaultChecked/>Return to stock</label>}
+    </div>)}</div>
+    <label>Reason<input required name="reason" maxLength={250}/></label>
+    <div className="iv-bar"><button className="iv-primary">Request return</button><button type="button" onClick={back}>Back</button></div>
+  </form>;
+}
+
+function Returns({doc:s,data,manager,save,open}:Props&{doc:Sale}){
+  const user=useUser();
+  const [refund,setRefund]=useState("Cash");
+  const list=data.returns.filter(r=>r.saleId===s.id);
+  return <><h3>Returns</h3>
+    {list.map(r=><div key={r.id} className="sl-return">
+      <p><strong>{r.no}</strong> · {badge(r.status,r.status==="Posted"?"green":r.status==="Rejected"?"red":"gold")} · {r.requestedBy} · {r.reason}</p>
+      <p>{r.lines.map(l=>num(l.quantity)+" "+s.lines[l.index].unit+" "+s.lines[l.index].name+(l.restock?" (restock)":s.lines[l.index].service?"":" (not restocked)")).join(", ")}</p>
+      {r.status==="Posted"&&<p>Credit UGX {amount(r.credit)}{r.refund?" · Refunded UGX "+amount(r.refund)+" by "+r.refundMethod+(r.refundReference?" "+r.refundReference:""):""}{r.cost?" · Restocked at cost UGX "+amount(r.cost):""} · {r.approvedBy}</p>}
+      {r.status==="Rejected"&&<p>Rejected by {r.approvedBy}: {r.decisionNote}</p>}
+      {r.status==="Requested"&&manager&&(r.requester===user.id?<p>You requested this return. Another manager approves it.</p>:
+        <form onSubmit={e=>{
+          e.preventDefault();const f=new FormData(e.currentTarget);
+          const action=(e.nativeEvent as SubmitEvent).submitter?.getAttribute("value");
+          save({action,returnId:r.id,revision:r.revision,note:f.get("note"),refundMethod:refund,refundReference:f.get("refundReference")},()=>open("invoices",s.id));
+        }}>
+          <fieldset><label>Note<input name="note" maxLength={250} placeholder="Required to reject"/></label>
+            <label>Refund method, if money is owed back<select value={refund} onChange={e=>setRefund(e.target.value)}>{methods.map(m=><option key={m}>{m}</option>)}</select></label>
+            <label>Refund reference<input name="refundReference" maxLength={100}/></label></fieldset>
+          <div className="iv-bar"><button className="iv-primary" value="ApproveReturn">Approve &amp; post</button><button value="RejectReturn">Reject</button></div>
+        </form>)}
+    </div>)}
   </>;
 }

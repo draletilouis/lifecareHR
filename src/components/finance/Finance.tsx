@@ -105,7 +105,7 @@ export function Finance(){
       action?<Journal action={action} accounts={accounts} tax={tax} no={entry?.no} save={body=>mutation.mutate(body)} cancel={()=>open("")}/>:
       entry?<><div className="iv-bar"><h2>{entry.source} · {entry.no}</h2>
         {entry.href&&canLink(entry.href)&&<Link href={entry.href}>Open source document</Link>}
-        {write&&entry.manual&&["Journal","Expense"].includes(entry.source)&&!entry.reverses&&!data.entries.some(e=>e.manual&&e.reverses===entry.no)&&
+        {write&&entry.manual&&["Journal","Expense","Cash receipt","Fund transfer"].includes(entry.source)&&!entry.reverses&&!data.entries.some(e=>e.manual&&e.reverses===entry.no)&&
           <button onClick={()=>open("Reverse")}>Reverse journal</button>}</div>
         <p>{entry.day} · {entry.description} · {entry.actor} {entry.reference&&" · "+entry.reference} {entry.reverses&&" · Reverses "+entry.reverses}</p>
         <Grid name="Posting details" head={["No.","Account","Debit","Credit"]} rows={entry.lines.map(l=>[l.code,accounts.find(a=>a.code===l.code)?.name,

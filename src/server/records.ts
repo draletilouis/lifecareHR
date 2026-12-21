@@ -3,6 +3,7 @@ import { purchaseAttachment } from "./purchases";
 import { inventoryAttachment } from "./inventory";
 import { guard } from "./modules";
 import { workRecord } from "./work";
+import { claimAttachment } from "./expenses";
 import { ownership, visibleField } from "@/shared/modules";
 import { notInArray, and, asc, count, desc, eq, gte, ilike, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
@@ -392,6 +393,7 @@ export async function runAction(user: SessionUser, tableId: string, id: string, 
  */
 export async function assertAttachmentAccess(db: Db, user: SessionUser, tableId: string, recordId: string, write: boolean) {
   if (tableId === "purchases") return purchaseAttachment(db,user,recordId,write);
+  if (tableId === "expenses") return claimAttachment(db,user,recordId,write);
   if (tableId === "inventory" || tableId === "stockJournal") return inventoryAttachment(db,user,tableId,recordId,write);
   if (tableId === "tasks") {
     await guard(db, user, tableId);

@@ -258,6 +258,8 @@ export const changeLogEntries = pgTable(
 
 export const moduleSettings = pgTable("module_settings", {
   taxConfig:jsonb("tax_config").$type<import("../shared/tax.ts").TaxConfig>(),
+  // Discount limits for sales, as percentages of the unit price. See shared/sales.ts.
+  salesConfig:jsonb("sales_config").$type<import("../shared/sales.ts").SalesConfig>(),
   tenantId: tenantId().primaryKey(),
   restricted: text("restricted").array().notNull().default(sql`ARRAY[]::text[]`),
   enabled: text("enabled").array().notNull().default(defaultModules),
@@ -485,5 +487,44 @@ export const sales=pgTable("sales_documents",{
   postedBy:text("posted_by").notNull().default(""),
   payments:jsonb("payments").$type<import("../shared/purchases.ts").Payment[]>().notNull(),
   credit:text("credit"),credited:text("credited").notNull().default(""),reason:text("reason").notNull().default(""),
+  // Posted partial returns: what was credited and what of it was paid back to the customer.
+  returned:amount("returned"),refunded:amount("refunded"),
+  // A manager's reason for discounts above the cap, recorded with the document.
+  override:text("override").notNull().default(""),overrideBy:text("override_by").notNull().default(""),
   revision:integer("revision").notNull().default(0),...audit,
 },t=>[unique().on(t.tenantId,t.no),unique().on(t.tenantId,t.invoice),unique().on(t.tenantId,t.credit)]);
+
+// Priced work sold without stock.
+export const services=pgTable("sales_services",{
+  id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),no:text("no").notNull(),
+  name:text("name").notNull(),category:text("category").notNull(),price:amount("price"),
+  taxCode:text("tax_code").notNull().default(""),blocked:boolean("blocked").notNull().default(false),
+  revision:integer("revision").notNull().default(0),...audit,
+},t=>[unique().on(t.tenantId,t.no)]);
+
+// A partial return of a posted sale. Someone other than the requester approves and posts it.
+export const salesReturns=pgTable("sales_returns",{
+  id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),no:text("no").notNull(),
+  saleId:uuid("sale_id").notNull().references(()=>sales.id),
+  lines:jsonb("lines").$type<import("../shared/sales.ts").ReturnLine[]>().notNull(),
+  reason:text("reason").notNull(),status:text("status").notNull().default("Requested"),
+  requester:uuid("requester").notNull(),requestedBy:text("requested_by").notNull(),
+  approvedBy:text("approved_by").notNull().default(""),decisionNote:text("decision_note").notNull().default(""),
+  credit:amount("credit"),vat:amount("vat"),cost:amount("cost"),refund:amount("refund"),
+  refundMethod:text("refund_method").notNull().default(""),refundReference:text("refund_reference").notNull().default(""),
+  journalId:uuid("journal_id").references(()=>stockJournals.id),posted:text("posted").notNull().default(""),
+  revision:integer("revision").notNull().default(0),...audit,
+},t=>[unique().on(t.tenantId,t.no),index("sales_return_sale").on(t.tenantId,t.saleId)]);
+
+// Staff claims for money spent on the organisation's behalf, with evidence, approval and reimbursement.
+export const expenseClaims=pgTable("expense_claims",{
+  id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),no:text("no").notNull(),
+  claimant:uuid("claimant").notNull(),claimantName:text("claimant_name").notNull(),
+  day:date("day").notNull(),account:text("account").notNull(),amount:amount("amount"),
+  description:text("description").notNull(),status:text("status").notNull().default("Draft"),
+  approver:uuid("approver"),approvedBy:text("approved_by").notNull().default(""),
+  decisionNote:text("decision_note").notNull().default(""),
+  paidFrom:text("paid_from").notNull().default(""),paidBy:text("paid_by").notNull().default(""),
+  entryNo:text("entry_no").notNull().default(""),
+  revision:integer("revision").notNull().default(0),...audit,
+},t=>[unique().on(t.tenantId,t.no),index("expense_claimant").on(t.tenantId,t.claimant,t.status)]);
