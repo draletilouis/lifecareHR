@@ -6,7 +6,8 @@ import { Sales } from "@/components/sales/Sales";
 import { Finance } from "@/components/finance/Finance";
 import {Time} from "@/components/Time";
 import {Payroll,Personal} from "@/components/payroll/Payroll";
-import { payrollAccess,available, canFinance, canSell, canPurchase, canSeeStock } from "@/shared/modules";
+import { payrollAccess,available, canFinance, canSell, canPurchase, canSeeStock, canTransfer, canRequisition } from "@/shared/modules";
+import { Supplies, Transfers } from "@/components/Supplies";
 import { Modules, Tasks } from "@/components/Workspace";
 import { notFound, redirect } from "next/navigation";
 import { pages } from "@/shared/meta";
@@ -24,6 +25,8 @@ export default async function Page({ params }: PageProps<"/p/[page]">) {
   if (page === "sales" && canSell(user)) return <Suspense><Sales /></Suspense>;
   if (page === "purchases" && canPurchase(user)) return <Suspense><Purchases /></Suspense>;
   if (page === "inventory" && canSeeStock(user)) return <Suspense><Inventory /></Suspense>;
+  if (page === "transfers" && canTransfer(user)) return <Suspense><Transfers /></Suspense>;
+  if (page === "supplies" && canRequisition(user)) return <Suspense><Supplies /></Suspense>;
   if (page === "tasks" && user.modules.includes("tasks")) return <Suspense><Tasks /></Suspense>;
   const def = pages[page];
   if (def && !available(user.modules, def.table)) notFound();

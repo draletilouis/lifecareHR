@@ -114,8 +114,12 @@ test("inventory posting, approvals, lot allocation, count integrity and isolatio
     await assert.rejects(act("Draft",delivery),/disabled/);
     await inTenant(db,a.tenantId,tx=>changeModule(tx,a,{id:"sales",enabled:false,revision:2}));
     a.moduleRevision++;
-    await inTenant(db,a.tenantId,tx=>changeModule(tx,a,{id:"inventory",enabled:false,revision:3}));
-    a.moduleRevision++;
+    // Modules built on Inventory come off first.
+    await assert.rejects(inTenant(db,a.tenantId,tx=>changeModule(tx,a,{id:"inventory",enabled:false,revision:3})),/requires Inventory/);
+    await inTenant(db,a.tenantId,tx=>changeModule(tx,a,{id:"transfers",enabled:false,revision:3}));
+    await inTenant(db,a.tenantId,tx=>changeModule(tx,a,{id:"supplies",enabled:false,revision:4}));
+    await inTenant(db,a.tenantId,tx=>changeModule(tx,a,{id:"inventory",enabled:false,revision:5}));
+    a.moduleRevision+=3;
     await assert.rejects(read(),/disabled/);
   } finally {await pg.close();}
 });

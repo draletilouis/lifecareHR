@@ -11,6 +11,7 @@ import { guard, settings } from "./modules.ts";
 import { getNextNo } from "./noSeries.ts";
 import { UserError } from "./errors.ts";
 import { postLines } from "./stockPosting.ts";
+import { linkedDocument } from "./supplies.ts";
 
 type Input = Record<string, unknown>;
 const validId = (id:string) => /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id);
@@ -225,6 +226,8 @@ export async function updateInventory(db:Db,user:SessionUser,input:Input,source?
     await postLines(db,doc,items,user.fullName);
     status="Posted";
   } else if (action==="Reverse" && doc.status==="Posted") {
+    const linked=await linkedDocument(db,id);
+    if(linked) throw new UserError("This journal belongs to "+linked+". Correct it there with a return, rejection or write-off.",409);
     const [sale]=await db.select({id:sales.id}).from(sales).where(eq(sales.journalId,id));
     if(sale && source!=="sale") throw new UserError("Issue a credit note in Sales instead.",409);
     if(source!=="purchase"){

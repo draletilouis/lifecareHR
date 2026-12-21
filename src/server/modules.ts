@@ -1,6 +1,6 @@
 import { and, eq, inArray, ne } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
-import { changeLogEntries, moduleSettings, payRuns, purchaseOrders, sales, stockJournals, workItems } from "../db/schema.ts";
+import { changeLogEntries, moduleSettings, payRuns, purchaseOrders, requisitions, sales, stockJournals, transferOrders, workItems } from "../db/schema.ts";
 import type { SessionUser } from "../shared/meta.ts";
 import { available, catalogue } from "../shared/modules.ts";
 import { UserError } from "./errors.ts";
@@ -65,6 +65,14 @@ export async function applyModule(db: Db, tenantId: string, actor: string, input
     const runs=await db.select({status:payRuns.status,journal:payRuns.journal,payment:payRuns.payment}).from(payRuns);
     if(runs.some(r=>["Pending approval","Approved"].includes(r.status)||r.status==="Posted"&&r.journal&&!r.payment))
       throw new UserError("Resolve pending payroll approvals and unpaid Finance batches first.",409);
+  }
+  if(!input.enabled&&mod.id==="transfers"){
+    const [open]=await db.select({id:transferOrders.id}).from(transferOrders).where(eq(transferOrders.status,"In transit")).limit(1);
+    if(open) throw new UserError("Receive, reject or write off transfers in transit before removing Transfers.",409);
+  }
+  if(!input.enabled&&mod.id==="supplies"){
+    const [open]=await db.select({id:requisitions.id}).from(requisitions).where(inArray(requisitions.status,["Submitted","Approved"])).limit(1);
+    if(open) throw new UserError("Decide, issue or close open requisitions before removing Department supplies.",409);
   }
   for(const m of catalogue) {
     const missing=m.requires.find(key=>!enabled.has(key));

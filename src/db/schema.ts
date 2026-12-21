@@ -365,6 +365,30 @@ export const stockEntries = pgTable("stock_entries",{
   createdAt:timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
 },t=>[index("stock_history").on(t.tenantId,t.itemId,t.entryNo),index("stock_document").on(t.tenantId,t.journalId)]);
 
+// Stock moves between two locations through its own transit location, so what is still on the road is visible.
+export const transferOrders = pgTable("transfer_orders",{
+  id:uuid("id").primaryKey().defaultRandom(), tenantId:tenantId(), no:text("no").notNull(),
+  fromLocation:text("from_location").notNull(), toLocation:text("to_location").notNull(),
+  status:text("status").notNull().default("Draft"), reason:text("reason").notNull(),
+  lines:jsonb("lines").$type<import("../shared/supplies.ts").SupplyLine[]>().notNull(),
+  legs:jsonb("legs").$type<import("../shared/supplies.ts").Leg[]>().notNull().default(sql`'[]'::jsonb`),
+  creator:uuid("creator").notNull(), createdBy:text("created_by").notNull(),
+  dispatcher:uuid("dispatcher"), revision:integer("revision").notNull().default(0), ...audit,
+},t=>[unique().on(t.tenantId,t.no)]);
+
+// A department asks the store for supplies. Its head approves, the store issues and takes back returns.
+export const requisitions = pgTable("requisitions",{
+  id:uuid("id").primaryKey().defaultRandom(), tenantId:tenantId(), no:text("no").notNull(),
+  department:text("department").notNull(), location:text("location").notNull(),
+  status:text("status").notNull().default("Draft"), reason:text("reason").notNull(),
+  lines:jsonb("lines").$type<import("../shared/supplies.ts").SupplyLine[]>().notNull(),
+  legs:jsonb("legs").$type<import("../shared/supplies.ts").Leg[]>().notNull().default(sql`'[]'::jsonb`),
+  requester:uuid("requester").notNull(), requestedBy:text("requested_by").notNull(),
+  approver:uuid("approver"), approvedBy:text("approved_by").notNull().default(""),
+  decisionNote:text("decision_note").notNull().default(""),
+  revision:integer("revision").notNull().default(0), ...audit,
+},t=>[unique().on(t.tenantId,t.no),index("requisition_department").on(t.tenantId,t.department,t.status)]);
+
 export const purchaseVendors = pgTable("purchase_vendors",{
   id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),no:text("no").notNull(),
   name:text("name").notNull(),contact:text("contact").notNull(),phone:text("phone").notNull(),

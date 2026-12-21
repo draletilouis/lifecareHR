@@ -1,0 +1,10 @@
+.sp-lines { border: 1px solid #d7e1ec; border-radius: 4px; margin: 14px 0; padding: 8px 12px 12px; display: grid; gap: 8px; }
+.sp-lines legend { font-weight: 600; padding: 0 4px; }
+.sp-line { display: grid; grid-template-columns: minmax(0, 1fr) 110px auto; gap: 8px; align-items: center; }
+.sp-scroll { overflow-x: auto; margin: 8px 0; }
+.sp-table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.sp-table th, .sp-table td { padding: 6px 8px; border-bottom: 1px solid #e0e6ed; text-align: left; white-space: nowrap; }
+.sp-table th { color: #52647b; font-weight: 600; }
+.sp-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.workspace .sp-qty { width: 86px; text-align: right; padding: 4px 6px; }
+@media(max-width: 820px) { .sp-line { grid-template-columns: 1fr 90px auto; } }

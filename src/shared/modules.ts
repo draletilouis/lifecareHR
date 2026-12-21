@@ -4,6 +4,8 @@ export const catalogue = [
   { id: "people", name: "People", description: "Departments, employee records and employment history.", requires: [] },
   { id: "contracts", name: "Contracts", description: "Vendors, agreements, renewals and expiry alerts.", requires: ["people"] },
   { id: "inventory", name: "Inventory", description: "Items, locations, lot tracking, stock journals and valuation.", requires: [] },
+  { id: "transfers", name: "Transfers", description: "Dispatch stock between locations, track what is in transit, confirm receipt, reject or write off shortages.", requires: ["inventory"] },
+  { id: "supplies", name: "Department supplies", description: "Ward and department requisitions, head approval, issue from stores, returns and consumption by cost centre.", requires: ["inventory", "people"] },
   { id: "purchases", name: "Purchases", description: "Vendors, quotes, orders, receiving, invoices and payments. Uses Inventory access.", requires: ["inventory"] },
   { id: "sales", name: "Sales", description: "Customers, quotes, orders, invoices, collections and credit notes. Uses Inventory access.", requires: ["inventory"] },
   { id: "finance", name: "Finance", description: "Accounting, bank reconciliation, fixed assets, tax filing and financial reports. Includes financial history across modules.", requires: [] },
@@ -20,7 +22,7 @@ export const defaultModules = catalogue.map(mod => mod.id);
 export const ownership: Record<string, string> = {
   attendance:"attendance", leave:"leave", roster:"roster",
   employees: "people", departments: "people", employmentHistory: "people",
-  vendors: "contracts", contracts: "contracts", tasks: "tasks", inventory: "inventory", stockJournal: "inventory", tax:"tax", purchases:"purchases", sales:"sales", finance:"finance", payroll:"payroll",
+  vendors: "contracts", contracts: "contracts", tasks: "tasks", inventory: "inventory", transfers: "transfers", requisitions: "supplies", stockJournal: "inventory", tax:"tax", purchases:"purchases", sales:"sales", finance:"finance", payroll:"payroll",
 };
 
 export function available(enabled: string[], table: string) {
@@ -39,6 +41,15 @@ export function stockAccess(user: SessionUser) {
 }
 export function canSeeStock(user: SessionUser) {
   return user.modules.includes("inventory") && ["manager","operator","view"].includes(stockAccess(user));
+}
+
+export function canTransfer(user:SessionUser) {
+  return canSeeStock(user) && user.modules.includes("transfers");
+}
+// Store staff work every requisition. Administrators and department members raise and approve their own.
+export function canRequisition(user:SessionUser) {
+  return user.modules.includes("supplies") && user.modules.includes("inventory") &&
+    (canSeeStock(user) || user.role==="admin" || !!user.departmentCode);
 }
 
 export function canPurchase(user:SessionUser) {
@@ -101,8 +112,11 @@ export function moduleRole(user: SessionUser): RoleDef {
   const operations=[
     ...(canSeeStock(user)?[{page:"inventory",caption:"Inventory"}]:[]),
     ...(canSell(user)?[{page:"sales",caption:"Sales"}]:[]),
-    ...(canPurchase(user)?[{page:"purchases",caption:"Purchases"}]:[])
+    ...(canPurchase(user)?[{page:"purchases",caption:"Purchases"}]:[]),
+    ...(canTransfer(user)?[{page:"transfers",caption:"Transfers"}]:[]),
+    ...(canRequisition(user)&&canSeeStock(user)?[{page:"supplies",caption:"Department supplies"}]:[])
   ];
+  if(canRequisition(user)&&!canSeeStock(user)) work.items.push({page:"supplies",caption:"Department supplies"});
   if(work.items.length) areas.push(work);
   if(people.items.length) areas.push(people);
   if(operations.length){

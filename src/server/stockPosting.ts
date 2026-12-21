@@ -53,7 +53,7 @@ export async function postLines(db:Db, doc:Journal, items:Item[], actor:string, 
     const delta = doc.kind==="Count" ? amount-current.balance : inbound(doc.kind) ? amount : -amount;
     if (delta>=0) {
       if (item.tracked && !current.expiry) throw new UserError("An expiry date is required for this lot.");
-      move(current,delta,doc.tax ? doc.tax.lines[index].stock : safe(delta*line.cost));
+      move(current,delta,doc.tax ? doc.tax.lines[index].stock : line.value ?? safe(delta*line.cost));
       continue;
     }
     // Automatic issues and transfers split across usable lots, earliest expiry first.
@@ -63,7 +63,8 @@ export async function postLines(db:Db, doc:Journal, items:Item[], actor:string, 
     let remaining = -delta;
     for (const source of candidates) {
       if (!remaining) break;
-      if (expired(source.expiry,postingDate) && ["Issue","Transfer"].includes(doc.kind)) continue;
+      // Stock already on the road may expire there: it can still be received, rejected or written off.
+      if (expired(source.expiry,postingDate) && ["Issue","Transfer"].includes(doc.kind) && !doc.location.startsWith("TRANSIT/")) continue;
       const qty = Math.min(remaining,source.balance);
       if (!qty) continue;
       const value = portion(source,qty);

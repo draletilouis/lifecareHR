@@ -216,7 +216,9 @@ test("upgrading the previous module defaults preserves removals and restrictions
       assert.ok(row.enabled.includes("finance"));
       assert.equal(row.enabled.includes("payroll"),row.enabled.includes("people"));
       for(const key of ["attendance","leave","roster"])assert.equal(row.enabled.includes(key),row.enabled.includes("people"));
-      assert.equal(row.revision,org.slug==="old"?8:7);
+      assert.ok(row.enabled.includes("transfers"));
+      assert.equal(row.enabled.includes("supplies"),row.enabled.includes("people"));
+      assert.equal(row.revision,org.slug==="old"?10:9);
     }
   } finally { await pg.close(); }
 });

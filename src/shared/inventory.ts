@@ -17,6 +17,8 @@ export interface StockLine {
   expected?:number;
   taxCode?:string;
   recoverable?:boolean;
+  // An exact value in thousandths of a shilling, for stock coming back at the cost it left with.
+  value?:number;
 }
 export type Item = typeof stockItems.$inferSelect;
 export type Entry = typeof stockEntries.$inferSelect;
@@ -41,7 +43,8 @@ export function summarise(items: Item[], lots: Balance[], today:string) {
   for (const lot of lots) {
     const row = totals.get(lot.itemId) ?? {stock:0,available:0,value:0};
     row.stock += lot.balance;
-    if (!expired(lot.expiry,today)) row.available += lot.balance;
+    // Stock in transit belongs to the item but cannot be used until it is received.
+    if (!expired(lot.expiry,today) && !lot.location.startsWith("TRANSIT/")) row.available += lot.balance;
     row.value += lot.valueAfter;
     totals.set(lot.itemId,row);
   }
