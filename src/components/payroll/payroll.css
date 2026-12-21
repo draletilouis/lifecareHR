@@ -1,0 +1,10 @@
+.py .py-summary {color:#193554;font-weight:500;border-bottom:1px solid #dae3ec;padding:12px 0;margin:0;}
+.py input[type=search] {width:min(100%,260px);}
+.py .iv-bar label,.py .iv-bar input {max-width:100%;min-width:0}
+.py form+.iv-scroll {margin-top:18px}
+.py .iv-fields {margin-bottom:12px}
+.py a { color:#14568a; }
+.py label { max-width:100%; }
+.py .iv-body form { min-width:0; }
+.py .iv-bar input { max-width:100%; }
+.py td:has(.iv-link) { min-width:90px; }

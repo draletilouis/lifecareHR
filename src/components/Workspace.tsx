@@ -1,0 +1,194 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ActionBar } from "./ActionBar";
+import { Add20Regular } from "@fluentui/react-icons";
+import { Button } from "@fluentui/react-components";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useUser } from "./AppShell";
+import { Attachments } from "./FactBoxes";
+import { catalogue } from "@/shared/modules";
+import { transitions, priorities, type Assignment } from "@/shared/workflow";
+import { kampalaToday } from "@/shared/validate";
+import { request } from "@/lib/api";
+import "./workspace.css";
+
+export function Modules() {
+  const user = useUser();
+  const [selected, select] = useState("");
+  const change = useMutation({
+    mutationFn: (id: string) => request("/api/modules", { method: "POST", body: JSON.stringify({
+      id, enabled: !user.modules.includes(id), revision: user.moduleRevision,
+    }) }),
+    onSuccess: () => window.location.reload(),
+  });
+  return <div className="workspace">
+    <div className="ws-bar"><h1>Organisation modules</h1>
+      <Link href="/p/change-log?f.tableId=modules">Change history</Link></div>
+    <p>Changes apply to everyone at <strong>{user.tenantName}</strong>. Removing a module hides it and keeps its records for later.</p>
+    <section className="ws-panel">
+      <div className="ws-module"><div><h2>Core</h2>Accounts, permissions, numbering, audit and organisation setup.</div><span className="lc-status">Always on</span></div>
+      {catalogue.map(m => {
+        const active = user.modules.includes(m.id);
+        const restricted = user.restrictedModules?.includes(m.id);
+        const blocker = active ? catalogue.find(d => d.requires.includes(m.id) && user.modules.includes(d.id)) :
+          catalogue.find(d => m.requires.includes(d.id) && !user.modules.includes(d.id));
+        return <div className="ws-module" key={m.id}>
+          <div><h2>{m.name} <span className="lc-status" data-state={active ? "active" : ""}>{restricted ? "Restricted by platform" : active ? "Enabled" : "Available"}</span></h2>
+            {m.description}
+            {blocker && <small>{active ? "Remove" : "Add"} {blocker.name} first.</small>}
+            {selected === m.id && <p>{active ? "Remove access to" : "Enable"} {m.name} for {user.tenantName}?
+              {m.id==="payroll"&&(active?" Resolve approvals and unpaid Finance batches first.":" Assign access on User Cards.")}
+              {m.id === "sales" && (active ? " Post or reopen released sales orders first." : " Uses Inventory permissions, including access to customer and payment details.")}
+              {m.id === "purchases" && (active ? " Receive or close released and partially received orders first." : " Uses Inventory permissions, including access to vendor and payment details.")}
+              {m.id === "inventory" && (active ? " Post or cancel open journals first." : " Administrators have full access. Assign other users on their User Cards.")}
+              {m.id === "tasks" && (active ? " Close open items first." : " All users can assign work. Administrators can see all items.")}</p>}
+            {selected === m.id && change.error && <p role="alert">{change.error.message}</p>}
+          </div>
+          <div className="ws-bar">
+            {selected === m.id ? <>
+              <Button disabled={change.isPending} onClick={() => select("")}>Cancel</Button>
+              <Button appearance="primary" disabled={change.isPending} onClick={() => change.mutate(m.id)}>Confirm {active ? "removal" : "addition"}</Button>
+            </> : <Button appearance={active ? "secondary" : "primary"} disabled={restricted || !!blocker || change.isPending}
+              onClick={() => { change.reset(); select(m.id); }}>{active ? "Remove" : "Add"}</Button>}
+          </div>
+        </div>;
+      })}
+    </section>
+  </div>;
+}
+
+interface Summary extends Assignment {
+  id: string; no: string; subject: string; kind: string; priority: string; dueDate: string | null;
+}
+interface Queue {
+  rows: Summary[];
+  people: { id: string; name: string; blocked: boolean }[];
+  unread: string[];
+}
+interface Detail {
+  item: Summary & { description: string; revision: number };
+  history: { id: string; action: string; note: string; actorName: string; createdAt: string }[];
+}
+
+const send = (input: object) => request<{id:string}>("/api/tasks", {method: "POST", body: JSON.stringify(input)});
+
+export function Tasks() {
+  const user = useUser();
+  const params = useSearchParams();
+  const [view, setView] = useState(params.get("view") ?? "All");
+  useEffect(() => { setView(params.get("view") ?? "All"); select(""); }, [params]);
+  const [search, setSearch] = useState("");
+  const [selected, select] = useState("");
+  const qc = useQueryClient();
+  const queue = useQuery({queryKey: ["tasks", "queue"], queryFn: () => request<Queue>("/api/tasks"), refetchInterval: 30000});
+  const create = useMutation({
+    mutationFn: send,
+    onSuccess: ({id}) => {
+      select(id);
+      setView("All");
+      setSearch("");
+      void qc.invalidateQueries({queryKey: ["tasks"]});
+    },
+  });
+  const data = queue.data;
+  if (queue.error) return <p className="workspace" role="alert">{queue.error.message}</p>;
+  if (!data) return <p className="workspace">Loading work…</p>;
+  const name = (id: string) => data.people.find(p => p.id === id)?.name || "Unknown";
+  const today = kampalaToday();
+  const overdue = (r: Summary) => !!r.dueDate && r.dueDate < today && r.status !== "Closed";
+  const filters: Record<string, (r: Summary) => boolean> = {
+    All: () => true,
+    Assigned: r => r.assignee === user.id && r.status !== "Closed",
+    Review: r => r.creator === user.id && r.status === "Awaiting approval",
+    Unread: r => data.unread.includes(r.id),
+    Overdue: overdue,
+    Closed: r => r.status === "Closed",
+  };
+  const rows = data.rows.filter(Object.hasOwn(filters,view) ? filters[view] : filters.All).filter(r =>
+    [r.no, r.kind, r.subject, r.status, name(r.assignee), name(r.creator), r.priority].join(" ").toLowerCase().includes(search.toLowerCase()));
+  const choices = data.people.filter(p => !p.blocked && p.id !== user.id);
+  return <div className="workspace">
+    <div className="ws-bar"><h1>Tasks &amp; Inquiries</h1>
+      <ActionBar label="Task actions" groups={[[{key:"new",caption:"New task or inquiry",primary:true,icon:<Add20Regular/>,onClick:()=>{create.reset();select("new");}}]]}/></div>
+    <div className="ws-bar ws-filters" role="group" aria-label="Task filters">
+      {Object.keys(filters).map(key => <button key={key} aria-pressed={view === key} onClick={() => { setView(key); select(""); }}>
+        {key === "Review" ? "To approve" : key} · {data.rows.filter(filters[key]).length}
+      </button>)}
+      <input type="search" placeholder="Search work" aria-label="Search work" value={search} onChange={e => setSearch(e.target.value)} />
+    </div>
+    <div className={selected ? "ws-split" : ""}>
+      <section className="ws-panel ws-list">
+        {!rows.length && <p>{data.rows.length ? "No matching items." : "No work yet. Create a task or send a question to a colleague."}</p>}
+        {rows.map(r => <button key={r.id} aria-pressed={selected === r.id} onClick={() => select(r.id)}>
+          <span><small>{data.unread.includes(r.id) && "● New · "}{r.no} · {r.kind} · {r.priority}</small>
+            <strong>{r.subject}</strong><small>{name(r.creator)} → {name(r.assignee)}</small></span>
+          <span><span className="lc-status" data-state={r.status === "Closed" ? "active" : r.status === "Awaiting approval" ? "draft" : ""}>{r.status}</span>
+            {r.dueDate && <small className={overdue(r) ? "late" : ""}>{overdue(r) ? "Overdue" : "Due"} {r.dueDate}</small>}</span>
+        </button>)}
+      </section>
+      {selected && <aside className="ws-panel ws-detail">
+        <div className="ws-bar"><strong>{selected === "new" ? "New task or inquiry" : "Work details"}</strong>
+          <Button size="small" onClick={() => select("")}>Close panel</Button></div>
+        {selected === "new" ? <form onSubmit={e => {
+          e.preventDefault();
+          create.mutate({...Object.fromEntries(new FormData(e.currentTarget)), action: "Create"});
+        }}>
+          <label>Type<select name="kind"><option>Task</option><option>Inquiry</option></select></label>
+          <label>Subject<input name="subject" required maxLength={160}/></label>
+          <label>Details<textarea name="description" rows={4} maxLength={4000}/></label>
+          <label>Assign to<select name="assignee" required defaultValue=""><option disabled value="">Choose a colleague</option>
+            {choices.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+          {!choices.length && <p>Add another active user before assigning work.</p>}
+          <label>Priority<select name="priority">{priorities.map(p => <option key={p}>{p}</option>)}</select></label>
+          <label>Due date<input type="date" name="dueDate"/></label>
+          {create.error && <p role="alert">{create.error.message}</p>}
+          <Button type="submit" appearance="primary" disabled={create.isPending || !choices.length}>Send</Button>
+        </form> : <WorkDetail key={selected} id={selected} name={name} unread={data.unread.includes(selected)}/>}
+      </aside>}
+    </div>
+  </div>;
+}
+
+function WorkDetail({id, name, unread}: {id:string; name:(id:string)=>string; unread:boolean}) {
+  const user = useUser();
+  const qc = useQueryClient();
+  const [note, setNote] = useState("");
+  const detail = useQuery({queryKey: ["tasks","item",id], queryFn: () => request<Detail>("/api/tasks?id=" + id), refetchInterval: 30000});
+  const update = useMutation({
+    mutationFn: send,
+    onSuccess: () => setNote(""),
+    onSettled: () => qc.invalidateQueries({queryKey: ["tasks"]}),
+  });
+  useEffect(() => {
+    if (unread && detail.data) void send({action: "Seen", id}).then(() => qc.invalidateQueries({queryKey:["tasks"]})).catch(() => {});
+  }, [unread, id, !!detail.data, qc]);
+  if (detail.error) return <p role="alert">{detail.error.message}</p>;
+  if (!detail.data) return <p>Loading…</p>;
+  const {item, history} = detail.data;
+  const actions = [...transitions(item,user.id,user.role === "admin").keys()];
+  return <>
+    <small>{item.no} · {item.kind} · {item.status}</small>
+    <h2>{item.subject}</h2>
+    <p>{item.description}</p>
+    <small>{name(item.creator)} → {name(item.assignee)} · {item.priority}{item.dueDate && " · Due " + item.dueDate}</small>
+    <Attachments table={{id:"tasks",caption:"Work item",keyField:"no",fields:[]}} row={{id:item.id}}
+      editable={actions.includes("Reply") && item.status !== "Awaiting approval"}/>
+    <h2>Activity</h2>
+    {history.map(event => <div key={event.id} className="ws-event">
+      <small>{event.actorName} · {event.action} · {new Date(event.createdAt).toLocaleString("en-GB")}</small>
+      {event.note && <p>{event.note}</p>}
+    </div>)}
+    {actions.length > 0 && <>
+      <label>Response or reason<textarea value={note} onChange={e => setNote(e.target.value)} rows={3} maxLength={4000}/></label>
+      <div className="ws-bar">{actions.map(action => <Button key={action} disabled={update.isPending}
+        appearance={["Submit","Approve","Start"].includes(action) ? "primary" : "secondary"}
+        onClick={() => update.mutate({id, revision:item.revision, action, note})}>
+        {action === "Submit" ? "Submit for approval" : action === "Approve" ? "Approve & close" : action}
+      </Button>)}</div>
+      {update.error && <p role="alert">{update.error.message}</p>}
+    </>}
+  </>;
+}

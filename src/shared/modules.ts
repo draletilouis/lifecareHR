@@ -1,0 +1,119 @@
+import { pages, roles, type RoleDef, type SessionUser } from "./meta.ts";
+
+export const catalogue = [
+  { id: "people", name: "People", description: "Departments, employee records and employment history.", requires: [] },
+  { id: "contracts", name: "Contracts", description: "Contractors, agreements, renewals and expiry alerts.", requires: ["people"] },
+  { id: "inventory", name: "Inventory", description: "Items, locations, lot tracking, stock journals and valuation.", requires: [] },
+  { id: "purchases", name: "Purchases", description: "Vendors, quotes, orders, receiving, invoices and payments. Uses Inventory access.", requires: ["inventory"] },
+  { id: "sales", name: "Sales", description: "Customers, quotes, orders, invoices, collections and credit notes. Uses Inventory access.", requires: ["inventory"] },
+  { id: "finance", name: "Finance", description: "Accounting, bank reconciliation, fixed assets, tax filing and financial reports. Includes financial history across modules.", requires: [] },
+  { id: "tax", name: "Tax management", description: "VAT codes, receipt tax, withholding and tax registers in Inventory.", requires: [] },
+  { id:"payroll", name:"Payroll", description:"Monthly pay runs, independent approval and private payslips. Assign Payroll access on user cards.", requires:["people"] },
+  { id:"attendance", name:"Attendance", description:"Biometric CSV imports, clocking, daily registers and corrections.", requires:["people"] },
+  { id:"leave", name:"Leave", description:"Requests, cover, approvals, annual allowances and ledger.", requires:["people"] },
+  { id:"roster", name:"Duty roster", description:"Shift planning, publication and swaps.", requires:["people"] },
+  { id: "tasks", name: "Tasks & Inquiries", description: "Assign work, answer questions, attach evidence and approve results.", requires: [] },
+];
+
+export const defaultModules = catalogue.map(mod => mod.id);
+
+export const ownership: Record<string, string> = {
+  attendance:"attendance", leave:"leave", roster:"roster",
+  employees: "people", departments: "people", employmentHistory: "people",
+  contractors: "contracts", contracts: "contracts", tasks: "tasks", inventory: "inventory", stockJournal: "inventory", tax:"tax", purchases:"purchases", sales:"sales", finance:"finance", payroll:"payroll",
+};
+
+export function available(enabled: string[], table: string) {
+  return !ownership[table] || enabled.includes(ownership[table]);
+}
+
+export function visibleField(user: SessionUser, table: string, name: string) {
+  if(table==="users"&&name==="payrollRole") return user.modules.includes("payroll");
+  if(table==="users"&&name==="financeRole") return user.modules.includes("finance");
+  if (table === "users" && name === "inventoryRole") return user.modules.includes("inventory");
+  return table !== "users" || name !== "employeeNo" || user.modules.includes("people");
+}
+
+export function stockAccess(user: SessionUser) {
+  return user.role === "admin" ? "manager" : user.inventoryRole ?? "";
+}
+export function canSeeStock(user: SessionUser) {
+  return user.modules.includes("inventory") && ["manager","operator","view"].includes(stockAccess(user));
+}
+
+export function canPurchase(user:SessionUser) {
+  return canSeeStock(user) && user.modules.includes("purchases");
+}
+
+export function canSell(user:SessionUser) {
+  return canSeeStock(user) && user.modules.includes("sales");
+}
+
+export function canFinance(user:SessionUser){
+  return user.modules.includes("finance")&&(user.role==="admin"||["view","post"].includes(user.financeRole??""));
+}
+
+export function payrollAccess(u:SessionUser){
+  return u.modules.includes("payroll")&&u.modules.includes("people")?u.payrollRole||"":"";
+}
+export function moduleRole(user: SessionUser): RoleDef {
+  const role = roles[user.role];
+  const visible = (item: { page: string; query?: Record<string,string> }) =>
+    available(user.modules, item.query?.["f.tableId"] ?? pages[item.page]?.table);
+  const areas:RoleDef["areas"]=[];
+  const actions=role.actions.filter(visible);
+  const work:RoleDef["areas"][number]={caption:"Work",items:[]};
+  const people:RoleDef["areas"][number]={caption:"People",items:[],setup:[],reports:[]};
+  const admin:RoleDef["areas"][number]={caption:"Administration",items:[],setup:[],reports:[]};
+  if(user.modules.includes("tasks")){
+    const item={page:"tasks",caption:"Tasks & Inquiries"};
+    work.items.push(item);actions.unshift(item);
+  }
+  for(const a of role.areas){
+    const target=a.caption==="Administration"?admin:user.role==="staff"||a.caption==="My team"?work:people;
+    target.items.push(...a.items.filter(visible));
+    for(const i of a.setup?.filter(visible)??[]){
+      if(i.page==="no-series"){
+        if(!admin.items.some(x=>x.page===i.page)) admin.items.push(i);
+      }else people.setup!.push(i);
+    }
+    for(const i of a.reports?.filter(visible)??[]){
+      if(i.page==="change-log"){
+        if(!admin.reports!.some(x=>x.caption===i.caption)) admin.reports!.push(i);
+      }else people.reports!.push(i);
+    }
+  }
+  if(user.role==="admin"){
+    admin.setup!.push({page:"modules",caption:"Organisation modules"});
+    actions.push({page:"modules",caption:"Manage modules"});
+  }
+  for(const page of ["attendance","leave","roster"]){
+    if(!user.modules.includes(page)) continue;
+    const caption=catalogue.find(m=>m.id===page)!.name;
+    if(user.employeeNo) work.items.push({page,caption:"My "+caption.toLowerCase(),query:{scope:"me"}});
+    if(user.role!=="staff") people.items.push({page,caption});
+  }
+  if(payrollAccess(user)&&user.payrollRole!=="pay"){
+    people.items.push({page:"payroll",caption:"Payroll"});
+    actions.push({page:"payroll",caption:"Payroll"});
+  }
+  if(user.employeeNo&&user.modules.includes("payroll")) work.items.push({page:"payslips",caption:"My payslips"});
+  const operations=[
+    ...(canSeeStock(user)?[{page:"inventory",caption:"Inventory"}]:[]),
+    ...(canSell(user)?[{page:"sales",caption:"Sales"}]:[]),
+    ...(canPurchase(user)?[{page:"purchases",caption:"Purchases"}]:[])
+  ];
+  if(work.items.length) areas.push(work);
+  if(people.items.length) areas.push(people);
+  if(operations.length){
+    areas.push({caption:"Operations",items:operations});
+    actions.push(...operations);
+  }
+  if(canFinance(user)){
+    const item={page:"finance",caption:"Finance"};
+    areas.push({caption:"Finance",items:[item]});
+    actions.push(item);
+  }
+  if(admin.items.length) areas.push(admin);
+  return { ...role, areas, actions, cues: role.cues.map(g => ({ ...g, items: g.items.filter(visible) })) };
+}

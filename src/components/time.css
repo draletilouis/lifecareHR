@@ -1,0 +1,13 @@
+.time-book .iv-bar input,.time-book select{max-width:100%;min-width:0}
+.time-book .time-export{align-items:center;margin-top:18px}
+.time-book .time-export h2{font-size:17px}
+.time-book form fieldset{margin-bottom:16px}
+.time-book .iv-bar label{max-width:100%}
+@media print {
+  body:has(.time-book) *{visibility:hidden}
+  .time-book,.time-book *{visibility:visible!important}
+  .time-book{position:absolute;inset:0;padding:0}
+  .time-book :is(nav,[role=toolbar],button:not(.iv-link),input,label){display:none}
+  .time-book .iv-scroll{max-height:none;overflow:visible}
+  .time-book td,.time-book th{white-space:normal;font-size:10px;padding:4px}
+}

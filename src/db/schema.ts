@@ -1,5 +1,6 @@
+import { defaultModules } from "../shared/modules.ts";
 import { sql } from "drizzle-orm";
-import { boolean, date, index, integer, pgTable, text, timestamp, unique, uuid, varchar } from "drizzle-orm/pg-core";
+import { bigint, jsonb, serial, boolean, date, index, integer, pgSchema, pgTable, text, timestamp, unique, uuid, varchar } from "drizzle-orm/pg-core";
 
 // Every table has a surrogate id plus a user-facing key (code / no.), like Business Central's SystemId + primary key.
 const audit = {
@@ -107,6 +108,9 @@ export const users = pgTable(
     tenantId: tenantId(),
     email: varchar("email", { length: 120 }).notNull(),
     fullName: varchar("full_name", { length: 100 }).notNull().default(""),
+    payrollRole: varchar("payroll_role",{length:12}).notNull().default(""),
+    financeRole: varchar("finance_role",{length:12}).notNull().default(""),
+    inventoryRole: varchar("inventory_role", {length:12}).notNull().default(""),
     role: varchar("role", { length: 10 }).notNull().default("staff"),
     employeeNo: varchar("employee_no", { length: 20 }).notNull().default(""),
     blocked: boolean("blocked").notNull().default(false),
@@ -251,3 +255,207 @@ export const changeLogEntries = pgTable(
   },
   (t) => [index("change_log_record_idx").on(t.tableId, t.recordId)],
 );
+
+export const moduleSettings = pgTable("module_settings", {
+  taxConfig:jsonb("tax_config").$type<import("../shared/tax.ts").TaxConfig>(),
+  tenantId: tenantId().primaryKey(),
+  restricted: text("restricted").array().notNull().default(sql`ARRAY[]::text[]`),
+  enabled: text("enabled").array().notNull().default(defaultModules),
+  revision: integer("revision").notNull().default(0),
+});
+
+export const workItems = pgTable("work_items", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: tenantId(),
+  no: varchar("no", { length: 50 }).notNull(),
+  kind: text("kind").notNull(),
+  subject: text("subject").notNull(),
+  description: text("description").notNull(),
+  priority: text("priority").notNull(),
+  dueDate: date("due_date"),
+  creator: uuid("creator").notNull().references(() => users.id),
+  assignee: uuid("assignee").notNull().references(() => users.id),
+  status: text("status").notNull().default("Open"),
+  revision: integer("revision").notNull().default(0),
+  ...audit,
+}, t => [
+  unique().on(t.tenantId, t.no),
+  index("work_assignee").on(t.tenantId, t.assignee, t.status),
+  index("work_creator").on(t.tenantId, t.creator, t.status),
+]);
+
+// One activity stream for workflow history and in-app notifications.
+export const activities = pgTable("activities", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: tenantId(),
+  source: text("source").notNull(),
+  recordId: uuid("record_id").notNull(),
+  actor: uuid("actor").notNull(),
+  actorName: text("actor_name").notNull(),
+  action: text("action").notNull(),
+  note: text("note").notNull(),
+  recipient: uuid("recipient").notNull(),
+  seen: boolean("seen").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, t => [
+  index("activity_inbox").on(t.tenantId, t.recipient, t.seen),
+  index("activity_record").on(t.tenantId, t.source, t.recordId),
+]);
+
+// The tenant role has no usage grant on the platform schema.
+const platform = pgSchema("platform");
+export const platformAdmins = platform.table("admins", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  email: varchar("email", {length: 90}).notNull().unique(),
+  passwordHash: text("password_hash").notNull(),
+  failed: integer("failed").notNull().default(0),
+  lockedUntil: timestamp("locked_until", {withTimezone: true}),
+});
+
+export const platformSessions = platform.table("sessions", {
+  tokenHash: text("token_hash").primaryKey(),
+  adminId: uuid("admin_id").notNull().references(() => platformAdmins.id, {onDelete:"cascade"}),
+  expiresAt: timestamp("expires_at", {withTimezone:true}).notNull(),
+  lastSeenAt: timestamp("last_seen_at", {withTimezone:true}).notNull().defaultNow(),
+});
+
+const amount = (name:string) => bigint(name,{mode:"number"}).notNull().default(0);
+
+export const stockSetup = pgTable("stock_setup",{
+  id:uuid("id").primaryKey().defaultRandom(), tenantId:tenantId(),
+  kind:text("kind").notNull(), code:text("code").notNull(), name:text("name").notNull(),
+},t=>[unique().on(t.tenantId,t.kind,t.code)]);
+
+export const stockItems = pgTable("stock_items",{
+  taxCode:text("tax_code").notNull().default(""),
+  id:uuid("id").primaryKey().defaultRandom(), tenantId:tenantId(),
+  no:text("no").notNull(), name:text("name").notNull(), category:text("category").notNull(),
+  barcode:text("barcode"), supplier:text("supplier").notNull(), unit:text("unit").notNull(),
+  pack:text("pack").notNull(), factor:integer("factor").notNull(), tracked:boolean("tracked").notNull(),
+  blocked:boolean("blocked").notNull().default(false), notes:text("notes").notNull(),
+  reorder:amount("reorder"), target:amount("target"), cost:amount("cost"), price:amount("price"), wholesale:amount("wholesale"),
+  revision:integer("revision").notNull().default(0), ...audit,
+},t=>[unique().on(t.tenantId,t.no),unique().on(t.tenantId,t.barcode)]);
+
+export const stockJournals = pgTable("stock_journals",{
+  tax:jsonb("tax").$type<import("../shared/tax.ts").ReceiptTax>(),
+  id:uuid("id").primaryKey().defaultRandom(), tenantId:tenantId(),
+  no:text("no").notNull(), kind:text("kind").notNull(), status:text("status").notNull().default("Draft"),
+  location:text("location").notNull(), destination:text("destination").notNull(),
+  reference:text("reference").notNull(), reason:text("reason").notNull(),
+  lines:jsonb("lines").$type<import("../shared/inventory.ts").StockLine[]>().notNull(),
+  creator:uuid("creator").notNull(), createdBy:text("created_by").notNull(),
+  processedBy:text("processed_by").notNull().default(""), comment:text("comment").notNull().default(""),
+  revision:integer("revision").notNull().default(0), ...audit,
+},t=>[unique().on(t.tenantId,t.no)]);
+
+// Quantities are thousandths of a base unit. Values are thousandths of a shilling.
+export const stockEntries = pgTable("stock_entries",{
+  entryNo:serial("entry_no").primaryKey(), tenantId:tenantId(),
+  journalId:uuid("journal_id").notNull().references(()=>stockJournals.id),
+  itemId:uuid("item_id").notNull().references(()=>stockItems.id),
+  document:text("document").notNull(), kind:text("kind").notNull(),
+  location:text("location").notNull(), lot:text("lot").notNull(), expiry:text("expiry").notNull(),
+  quantity:amount("quantity"), value:amount("value"), balance:amount("balance"), valueAfter:amount("value_after"),
+  postingDate:date("posting_date").notNull(), postedBy:text("posted_by").notNull(),
+  createdAt:timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
+},t=>[index("stock_history").on(t.tenantId,t.itemId,t.entryNo),index("stock_document").on(t.tenantId,t.journalId)]);
+
+export const vendors = pgTable("purchase_vendors",{
+  id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),no:text("no").notNull(),
+  name:text("name").notNull(),contact:text("contact").notNull(),phone:text("phone").notNull(),
+  email:text("email").notNull(),address:text("address").notNull(),tin:text("tin").notNull(),
+  terms:integer("terms").notNull(),blocked:boolean("blocked").notNull().default(false),
+  revision:integer("revision").notNull().default(0),...audit,
+},t=>[unique().on(t.tenantId,t.no)]);
+
+export const purchaseOrders=pgTable("purchase_orders",{
+  id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),no:text("no").notNull(),
+  vendorId:uuid("vendor_id").notNull().references(()=>vendors.id),vendor:text("vendor").notNull(),
+  location:text("location").notNull(),expected:text("expected").notNull(),reference:text("reference").notNull(),
+  notes:text("notes").notNull(),status:text("status").notNull(),createdBy:text("created_by").notNull(),
+  lines:jsonb("lines").$type<import("../shared/inventory.ts").StockLine[]>().notNull(),
+  tax:jsonb("tax").$type<import("../shared/tax.ts").ReceiptTax>(),
+  gross:amount("gross"),revision:integer("revision").notNull().default(0),...audit,
+},t=>[unique().on(t.tenantId,t.no)]);
+
+export const purchaseInvoices=pgTable("purchase_invoices",{
+  id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),
+  orderId:uuid("order_id").notNull().references(()=>purchaseOrders.id),
+  journalId:uuid("journal_id").notNull().unique().references(()=>stockJournals.id),
+  vendorId:uuid("vendor_id").notNull().references(()=>vendors.id),
+  vendor:text("vendor").notNull(),reference:text("reference").notNull(),
+  posted:text("posted").notNull(),due:text("due").notNull(),gross:amount("gross"),payable:amount("payable"),
+  payments:jsonb("payments").$type<import("../shared/purchases.ts").Payment[]>().notNull(),
+  revision:integer("revision").notNull().default(0),...audit,
+});
+
+export const financeAccounts=pgTable("finance_accounts",{
+  tenantId:tenantId(),code:text("code").notNull(),name:text("name").notNull(),kind:text("kind").notNull(),
+},t=>[unique().on(t.tenantId,t.code)]);
+export const financeEntries=pgTable("finance_entries",{
+  tenantId:tenantId(),id:uuid("id").primaryKey().defaultRandom(),no:text("no").notNull(),
+  day:date("day").notNull(),description:text("description").notNull(),source:text("source").notNull(),
+  reference:text("reference").notNull(),actor:text("actor").notNull(),reverses:text("reverses"),
+  lines:jsonb("lines").$type<{code:string;amount:number}[]>().notNull(),...audit,
+},t=>[unique().on(t.tenantId,t.no),unique().on(t.tenantId,t.reverses)]);
+export const timeEntries=pgTable("time_entries",{
+  id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),
+  employee:uuid("employee").references(()=>employees.id),day:date("day").notNull(),
+  kind:text("kind").notNull(),status:text("status").notNull(),
+  actor:text("actor").notNull(),revision:integer("revision").notNull().default(0),
+  details:jsonb("details").$type<import("../shared/time.ts").Details>().notNull(),...audit,
+});
+export const paySources=pgTable("pay_sources",{
+  id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),employee:uuid("employee").notNull().references(()=>employees.id),
+  month:text("month").notNull(),reference:text("reference").notNull(),actor:text("actor").notNull(),
+  kind:text("kind").notNull(),status:text("status").notNull(),reviewer:text("reviewer").notNull().default(""),
+  details:jsonb("details").$type<import("../shared/uganda.ts").Source>().notNull(),...audit,
+});
+export const payProfiles=pgTable("pay_profiles",{
+  policy:jsonb("policy").$type<import("../shared/uganda.ts").Policy>(),
+  id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),
+  employee:uuid("employee").notNull().references(()=>employees.id),month:text("month").notNull(),
+  base:integer("base").notNull(),allowance:integer("allowance").notNull(),deduction:integer("deduction").notNull(),
+  actor:text("actor").notNull(),revision:integer("revision").notNull().default(0),...audit,
+},t=>[unique().on(t.tenantId,t.employee,t.month)]);
+export const payRuns=pgTable("pay_runs",{
+  settlements:jsonb("settlements").$type<import("../shared/uganda.ts").Settlement[]>().notNull().default([]),
+  bank:jsonb("bank").$type<Record<string,{bank:string;account:string}>>().notNull().default({}),
+  id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),month:text("month").notNull(),no:text("no").notNull(),
+  day:date("day").notNull(),status:text("status").notNull(),revision:integer("revision").notNull().default(0),
+  lines:jsonb("lines").$type<import("../shared/payroll.ts").PayLine[]>().notNull(),
+  history:jsonb("history").$type<import("../shared/payroll.ts").Event[]>().notNull(),
+  journal:text("journal").notNull().default(""),payment:text("payment").notNull().default(""),...audit,
+},t=>[unique().on(t.tenantId,t.no)]);
+export const financeRecords=pgTable("finance_records",{
+  tenantId:tenantId(),id:uuid("id").primaryKey().defaultRandom(),kind:text("kind").notNull(),key:text("key").notNull(),
+  actor:text("actor").notNull(),payload:jsonb("payload").$type<import("../shared/operations.ts").RecordData>().notNull(),...audit,
+},t=>[unique().on(t.tenantId,t.kind,t.key)]);
+export const financePeriods=pgTable("finance_periods",{
+  tenantId:tenantId(),through:date("through").notNull(),actor:text("actor").notNull(),...audit,
+},t=>[unique().on(t.tenantId,t.through)]);
+
+export const customers=pgTable("sales_customers",{
+  id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),no:text("no").notNull(),
+  name:text("name").notNull(),phone:text("phone").notNull(),email:text("email").notNull(),
+  address:text("address").notNull(),tin:text("tin").notNull(),terms:integer("terms").notNull(),
+  creditLimit:amount("credit_limit"),wholesale:boolean("wholesale").notNull(),blocked:boolean("blocked").notNull(),
+  revision:integer("revision").notNull().default(0),...audit,
+},t=>[unique().on(t.tenantId,t.no)]);
+
+export const sales=pgTable("sales_documents",{
+  id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),no:text("no").notNull(),
+  customerId:uuid("customer_id").references(()=>customers.id),customer:text("customer").notNull(),
+  location:text("location").notNull(),reference:text("reference").notNull(),notes:text("notes").notNull(),
+  status:text("status").notNull(),createdBy:text("created_by").notNull(),
+  lines:jsonb("lines").$type<import("../shared/sales.ts").SaleLine[]>().notNull(),
+  tax:jsonb("tax").$type<import("../shared/sales.ts").SaleTax>(),
+  gross:amount("gross"),payable:amount("payable"),cost:amount("cost"),
+  journalId:uuid("journal_id").unique().references(()=>stockJournals.id),invoice:text("invoice"),
+  posted:text("posted").notNull().default(""),due:text("due").notNull().default(""),
+  postedBy:text("posted_by").notNull().default(""),
+  payments:jsonb("payments").$type<import("../shared/purchases.ts").Payment[]>().notNull(),
+  credit:text("credit"),credited:text("credited").notNull().default(""),reason:text("reason").notNull().default(""),
+  revision:integer("revision").notNull().default(0),...audit,
+},t=>[unique().on(t.tenantId,t.no),unique().on(t.tenantId,t.invoice),unique().on(t.tenantId,t.credit)]);

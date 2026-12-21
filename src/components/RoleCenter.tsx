@@ -4,18 +4,20 @@ import { makeStyles, Skeleton, SkeletonItem, Text, tokens } from "@fluentui/reac
 import { Alert16Regular, CalendarClock16Regular, Add16Regular, ArrowRight16Regular } from "@fluentui/react-icons";
 import { fieldOf, pages, accessTo, tables, type CueDef } from "@/shared/meta";
 import { displayValue } from "@/shared/validate";
-import { useList } from "@/lib/api";
+import { payrollAccess,canSeeStock } from "@/shared/modules";
+import { useQuery } from "@tanstack/react-query";
+import { request, useList } from "@/lib/api";
 import { useRole, useUser } from "./AppShell";
 
 const useStyles = makeStyles({
-  root: { padding: "24px 32px", maxWidth: "1480px", margin: "0 auto", "@media (max-width: 600px)": { padding: "18px 14px" } },
+  root: { padding: "var(--lc-page-padding)", maxWidth: "var(--lc-width)", margin: "0 auto", "@media (max-width: 600px)": { padding: "18px 14px" } },
   headline: { fontSize: tokens.fontSizeHero700, fontWeight: tokens.fontWeightSemibold, lineHeight: tokens.lineHeightHero700 },
   sub: { color: tokens.colorNeutralForeground3, marginTop: "4px", display: "block" },
-  actions: { display: "flex", flexWrap: "wrap", gap: "20px", margin: "20px 0 8px" },
+  actions: { display: "flex", flexWrap: "wrap", gap: "4px 16px", margin: "16px 0 8px" },
   action: {
     display: "flex",
     alignItems: "center",
-    gap: "6px",
+    gap: "6px", minHeight:"var(--lc-control)",
     color: tokens.colorBrandForeground1,
     textDecorationLine: "none",
     fontWeight: tokens.fontWeightSemibold,
@@ -23,26 +25,14 @@ const useStyles = makeStyles({
   },
   group: { marginTop: "24px" },
   groupTitle: { fontSize: tokens.fontSizeBase400, fontWeight: tokens.fontWeightSemibold, marginBottom: "10px", display: "block" },
-  tiles: { display: "flex", flexWrap: "wrap", gap: "12px" },
+  tiles: { display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(min(260px,100%),1fr))", columnGap:"24px" },
   tile: {
-    width: "min(176px, calc(50% - 6px))",
-    minHeight: "108px",
-    padding: "12px 14px",
-    display: "flex",
-    flexDirection: "column",
-    justifyContent: "space-between",
-    backgroundColor: tokens.colorBrandBackground,
-    color: tokens.colorNeutralForegroundOnBrand,
-    textDecorationLine: "none",
-    borderRadius: tokens.borderRadiusMedium,
-    boxShadow: tokens.shadow4,
-    transitionProperty: "transform, box-shadow",
-    transitionDuration: tokens.durationFast,
-    ":hover": { transform: "translateY(-2px)", boxShadow: tokens.shadow8, backgroundColor: tokens.colorBrandBackgroundHover },
-    ":focus-visible": { outline: `2px solid ${tokens.colorStrokeFocus2}`, outlineOffset: "2px" },
+    display:"flex",alignItems:"center",justifyContent:"space-between",gap:"12px",padding:"9px 0",
+    borderBottom:"1px solid #e3e8ef",color:tokens.colorBrandForeground1,textDecorationLine:"none",
+    ":hover":{textDecorationLine:"underline"},
   },
   tileCaption: { display: "flex", gap: "5px", alignItems: "center", fontSize: tokens.fontSizeBase300, lineHeight: tokens.lineHeightBase300 },
-  tileValue: { fontSize: "32px", fontWeight: tokens.fontWeightSemibold, lineHeight: "36px" },
+  tileValue: { fontWeight: tokens.fontWeightSemibold, fontVariantNumeric:"tabular-nums" },
 });
 
 function greeting() {
@@ -117,10 +107,43 @@ function ProfileChecks() {
   </section>;
 }
 
+function InventoryAlerts() {
+  const user=useUser();
+  const {data,error}=useQuery({queryKey:["stock-cues",user.tenantId,user.id],
+    queryFn:()=>request<{low:number;expiry:number;pending:number}>("/api/inventory?cues=1")});
+  return <section>
+    <Link className="lc-group" href="/p/inventory">Inventory</Link>
+    {error ? <p>Inventory totals unavailable.</p> : <>
+      <Link className="lc-task" href="/p/inventory?view=reports">At or below reorder <strong>{data?.low??"…"}</strong></Link>
+      <Link className="lc-task" href="/p/inventory?view=lots&filter=expiry">Expired or due in 30 days <strong>{data?.expiry??"…"}</strong></Link>
+      <Link className="lc-task" href="/p/inventory?view=journals&filter=Pending">Pending stock journals <strong>{data?.pending??"…"}</strong></Link>
+    </>}
+  </section>;
+}
+
+function TimeQueue(){
+  const user=useUser();
+  const {data}=useQuery({queryKey:["time","queue",user.tenantId,user.id,user.moduleRevision],queryFn:()=>request<Record<string,number>>("/api/time?queue"),refetchInterval:60000});
+  return <>{Object.entries(data??{}).map(([tab,count])=>
+    <Link key={tab} className="lc-task" href={"/p/"+(tab==="Requests"?"leave":tab==="Corrections"?"attendance":"roster")+"?review="+tab}>
+      {tab==="Requests"?"Leave requests":tab==="Corrections"?"Attendance corrections":tab} awaiting review <strong>{count}</strong>
+    </Link>)}</>;
+}
+
+function PayQueue(){
+  const user=useUser();
+  const {data}=useQuery({queryKey:["payroll",user.tenantId,user.id,user.moduleRevision,"queue"],queryFn:()=>request<{count:number;status:string}>("/api/payroll?view=queue")});
+  if(!data?.count)return null;
+  return <Link className="lc-task" href={"/p/payroll?status="+encodeURIComponent(data.status)}>
+    {data.status==="Approved"?"Payroll ready to post":"Payroll awaiting approval"} <strong>{data.count}</strong>
+  </Link>;
+}
+
 export function RoleCenter() {
   const s = useStyles();
   const user = useUser();
   const role = useRole();
+  const time=user.modules.some(m=>["attendance","leave","roster"].includes(m))&&(user.employeeNo||["admin","hr"].includes(user.role));
   const firstName = user.fullName.split(" ")[0];
   return (
     <div className={s.root}>
@@ -159,12 +182,16 @@ export function RoleCenter() {
         );
       })}
       </div>
-      <aside className="lc-attention">
+      {!user.modules.length && <p>No optional modules are active. {user.role === "admin" ? "Use Manage modules to get started." : "Contact your organisation administrator for access."}</p>}
+      {(time || payrollAccess(user) || canSeeStock(user) || user.modules.includes("tasks") || user.modules.includes("contracts") || (user.modules.includes("people") && ["admin","hr"].includes(user.role))) && <aside className="lc-attention">
         <h2>Needs attention</h2>
-        <Deadlines overdue />
-        <Deadlines overdue={false} />
-        {(user.role === "admin" || user.role === "hr") && <ProfileChecks />}
-      </aside>
+        {time&&<TimeQueue/>}
+        {["prepare","approve"].includes(payrollAccess(user))&&<PayQueue/>}
+        {canSeeStock(user) && <InventoryAlerts />}
+        {user.modules.includes("tasks") && <Link className="lc-group" href="/p/tasks?view=Review">Requests to approve</Link>}
+        {user.modules.includes("contracts") && <><Deadlines overdue /><Deadlines overdue={false} /></>}
+        {user.modules.includes("people") && (user.role === "admin" || user.role === "hr") && <ProfileChecks />}
+      </aside>}
       </div>
     </div>
   );

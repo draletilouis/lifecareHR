@@ -1,0 +1,84 @@
+import { and, eq, inArray, ne } from "drizzle-orm";
+import type { Db } from "../db/client.ts";
+import { changeLogEntries, moduleSettings, payRuns, purchaseOrders, sales, stockJournals, workItems } from "../db/schema.ts";
+import type { SessionUser } from "../shared/meta.ts";
+import { available, catalogue } from "../shared/modules.ts";
+import { UserError } from "./errors.ts";
+
+export async function settings(db: Db, changing = false) {
+  const load = () => db.select().from(moduleSettings).for(changing ? "update" : "share");
+  let [row] = await load();
+  if (!row) {
+    await db.insert(moduleSettings).values({}).onConflictDoNothing();
+    [row] = await load();
+  }
+  return row;
+}
+
+// Hold the shared lock until the record operation finishes. Removal takes the exclusive lock.
+export async function guard(db: Db, user: SessionUser, table: string) {
+  const config = await settings(db);
+  if (config.revision !== user.moduleRevision) throw new UserError("Organisation modules changed. Refresh the page.", 409);
+  if (!available(config.enabled, table)) throw new UserError("This module is disabled for your organisation.", 403);
+}
+
+export async function changeModule(db: Db, user: SessionUser, input: Record<string, unknown>) {
+  if (user.role !== "admin") throw new UserError("Only an organisation administrator can manage modules.", 403);
+  return applyModule(db, user.tenantId, user.fullName, input);
+}
+
+// Only the authenticated platform service supplies a platform policy. Never read it from tenant input.
+export async function applyModule(db: Db, tenantId: string, actor: string, input: Record<string, unknown>, policy?: "restrict" | "allow") {
+  const mod = catalogue.find(m => m.id === input.id);
+  if (!mod || typeof input.enabled !== "boolean" || "tenantId" in input) throw new UserError("Invalid module change.");
+  const current = await settings(db, true);
+  if (input.revision !== current.revision) throw new UserError("Modules have changed. Refresh before trying again.", 409);
+  const enabled = new Set(current.enabled);
+  const restricted = new Set(current.restricted);
+  const before = restricted.has(mod.id) ? "Restricted" : enabled.has(mod.id) ? "Enabled" : "Disabled";
+  if (!policy && restricted.has(mod.id)) throw new UserError("This module is restricted by the platform administrator.", 403);
+  if (policy === "restrict") restricted.add(mod.id);
+  if (policy === "allow") restricted.delete(mod.id);
+  if (restricted.has(mod.id) && input.enabled) throw new UserError("A restricted module cannot be active.");
+  const after = restricted.has(mod.id) ? "Restricted" : input.enabled ? "Enabled" : "Disabled";
+  if (before === after) return current;
+  if (input.enabled) enabled.add(mod.id);
+  else enabled.delete(mod.id);
+  if (mod.id === "tax" && !input.enabled) {
+    const [open] = await db.select({id:stockJournals.id}).from(stockJournals).where(and(eq(stockJournals.kind,"Receipt"),inArray(stockJournals.status,["Draft","Pending"]))).limit(1);
+    if (open) throw new UserError("Resolve open receipts before removing Tax management.",409);
+  }
+  if (mod.id === "inventory" && !input.enabled) {
+    const [open] = await db.select({id:stockJournals.id}).from(stockJournals).where(inArray(stockJournals.status,["Draft","Pending"])).limit(1);
+    if (open) throw new UserError("Post or cancel open inventory journals before removing Inventory.",409);
+  }
+  if ((mod.id==="purchases" || mod.id==="tax") && !input.enabled) {
+    const [open]=await db.select({id:purchaseOrders.id}).from(purchaseOrders)
+      .where(inArray(purchaseOrders.status,["Released","Partial"])).limit(1);
+    if(open) throw new UserError("Receive or close open purchase orders before removing "+mod.name+".",409);
+  }
+  if(!input.enabled && (mod.id==="sales"||mod.id==="tax")){
+    const [open]=await db.select({id:sales.id}).from(sales).where(eq(sales.status,"Released")).limit(1);
+    if(open) throw new UserError("Post or reopen released sales orders before removing "+mod.name+".",409);
+  }
+  if(!input.enabled&&(mod.id==="payroll"||mod.id==="finance")){
+    const runs=await db.select({status:payRuns.status,journal:payRuns.journal,payment:payRuns.payment}).from(payRuns);
+    if(runs.some(r=>["Pending approval","Approved"].includes(r.status)||r.status==="Posted"&&r.journal&&!r.payment))
+      throw new UserError("Resolve pending payroll approvals and unpaid Finance batches first.",409);
+  }
+  for(const m of catalogue) {
+    const missing=m.requires.find(key=>!enabled.has(key));
+    if(enabled.has(m.id)&&missing) throw new UserError(m.name+" requires "+catalogue.find(row=>row.id===missing)?.name+".",409);
+  }
+  if (mod.id === "tasks" && !input.enabled) {
+    const [pending] = await db.select({ id: workItems.id }).from(workItems).where(ne(workItems.status, "Closed")).limit(1);
+    if (pending) throw new UserError("Close outstanding tasks and inquiries before removing this module.", 409);
+  }
+  const [next] = await db.update(moduleSettings).set({ enabled: [...enabled], restricted: [...restricted], revision: current.revision + 1 })
+    .where(eq(moduleSettings.tenantId, tenantId)).returning();
+  await db.insert(changeLogEntries).values({
+    tableId: "modules", recordId: next.tenantId, recordKey: mod.name, field: mod.id, type: "Modify",
+    oldValue: before, newValue: after, userName: actor,
+  });
+  return next;
+}

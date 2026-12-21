@@ -1,0 +1,35 @@
+.workspace { max-width: var(--lc-width); margin:auto; padding:var(--lc-page-padding); color:var(--lc-text); }
+.workspace h1 { font-size: 26px; line-height: 1.25; margin: 0; }
+.workspace h2 { font-size: 17px; margin: 10px 0 6px; }
+.workspace a { color: #1a507c; }
+.workspace small { display: block; color: #52647b; font-size: 12px; margin: 4px 0; }
+.workspace p { white-space: pre-wrap; }
+.workspace .late, .workspace [role=alert] { color: #a52d38; }
+.ws-bar, .ws-module, .ws-list button { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ws-bar, .ws-module { flex-wrap: wrap; }
+.ws-module, .ws-list button { padding: 16px 20px; border-bottom: 1px solid #e0e6ed; }
+.ws-module h2 { margin-top: 0; }
+.ws-module .lc-status { vertical-align: middle; margin-left: 8px; }
+.ws-panel { background: white; border-top:1px solid #d7e1ec; overflow-wrap: anywhere; }
+.ws-detail, .ws-list > p { padding: 18px; }
+.ws-split { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(350px, 1fr); align-items: start; gap: 20px; }
+.ws-split .ws-list { max-height: 68vh; overflow: auto; }
+.ws-filters { margin:16px 0 0; justify-content:flex-start; gap:4px; align-items:end; }
+.ws-list button, .ws-filters button { background: white; cursor: pointer; color: inherit; font: inherit; border: none; }
+
+.ws-list button { width: 100%; text-align: left; border-bottom: 1px solid #e0e6ed; }
+.ws-list button > span:last-child { text-align: right; flex-shrink: 0; }
+.ws-list button:hover, .ws-list button[aria-pressed=true] { background: #eef3fa; }
+.ws-list button[aria-pressed=true] { box-shadow: inset 4px 0 #1a3862; }
+
+.workspace label { display: grid; gap: 5px; margin: 14px 0; font-weight: 600; }
+.workspace :is(input,textarea,select) { font: inherit; font-weight: 400; color: inherit; padding: 8px; background: white; border-radius: 4px; border: 1px solid #9daec1; min-width: 0; }
+.ws-filters input { margin:0 0 6px auto; }
+.ws-event { border-left: 2px solid #c6d6eb; padding: 4px 12px; }
+.ws-event p { margin: 2px 0; }
+.ws-detail .ws-bar { margin-bottom: 14px; }
+@media(max-width: 820px) {
+  .ws-split { display: flex; flex-direction: column-reverse; align-items: stretch; }
+  .ws-filters input { order:-1; margin:0 0 6px; width:100%; }
+  .ws-list button { flex-wrap: wrap; }
+}

@@ -121,10 +121,10 @@ function fileSize(n: number) {
 }
 
 /** Signed contracts, certificates and other documents kept with the record. */
-function Attachments({ table, row }: { table: TableDef; row: Row }) {
+export function Attachments({ table, row, editable }: { table: TableDef; row: Row; editable?: boolean }) {
   const s = useStyles();
   const user = useUser();
-  const mayChange = canWrite(user.role, table);
+  const mayChange = editable ?? canWrite(user.role, table);
   const { data, error } = useAttachments(table.id, row.id);
   const { upload, remove } = useAttachmentChanges(table.id, row.id);
   const input = useRef<HTMLInputElement>(null);
@@ -272,7 +272,7 @@ export function FactBoxPane({
       : k === "employmentHistory"
         ? accessTo(user.role, "employmentHistory")
         : k === "partyContracts"
-          ? accessTo(user.role, "contracts")
+          ? user.modules.includes("contracts") && accessTo(user.role, "contracts")
           : k === "attachments"
             ? attachmentsVisible(user.role, table, own)
             : true,

@@ -256,6 +256,15 @@ export const tables: Record<string, TableDef> = {
     fields: [
       { name: "email", caption: "Email", type: "email", maxLength: 120, required: true, width: 240 },
       { name: "fullName", caption: "Full name", type: "text", maxLength: 100, required: true, width: 200 },
+      { name:"payrollRole",caption:"Payroll access",type:"option",width:165,options:[
+        {value:"",caption:"Self only"},{value:"prepare",caption:"Prepare and post"},{value:"approve",caption:"Review and approve"},{value:"pay",caption:"Pay approved batches"}
+      ] },
+      { name:"financeRole", caption:"Finance access", type:"option", width:155, options:[
+        {value:"",caption:"None"},{value:"view",caption:"View books and reports"},{value:"post",caption:"Manage and post"},
+      ] },
+      { name: "inventoryRole", caption: "Inventory access", type: "option", width: 155, options: [
+        {value:"",caption:"None"}, {value:"view",caption:"View stock and costs"}, {value:"operator",caption:"Prepare journals"}, {value:"manager",caption:"Manage and post"},
+      ] },
       { name: "role", caption: "Role", type: "option", options: ROLE_OPTIONS, width: 140 },
       { name: "employeeNo", caption: "Employee no.", type: "lookup", relation: { table: "employees", field: "no" }, maxLength: 20, width: 120 },
       { name: "blocked", caption: "Blocked", type: "boolean", width: 90 },
@@ -506,7 +515,7 @@ export const pages: Record<string, PageDef> = {
     id: "users",
     caption: "Users",
     table: "users",
-    columns: ["email", "fullName", "role", "employeeNo", "blocked", "hasPassword", "lastSignInAt"],
+    columns: ["email", "fullName", "role", "inventoryRole", "financeRole", "payrollRole", "employeeNo", "blocked", "hasPassword", "lastSignInAt"],
     cardPage: "user",
     factboxes: ["recordDetails", "changeLog"],
     defaultSort: { field: "email", dir: "asc" },
@@ -518,7 +527,7 @@ export const pages: Record<string, PageDef> = {
     table: "users",
     listPage: "users",
     groups: [
-      { caption: "General", fields: ["email", "fullName", "role", "employeeNo", "blocked"] },
+      { caption: "General", fields: ["email", "fullName", "role", "inventoryRole", "financeRole", "payrollRole", "employeeNo", "blocked"] },
       { caption: "Sign-in", fields: ["hasPassword", "lastSignInAt", "lockedUntil"] },
     ],
     factboxes: ["recordDetails", "changeLog"],
@@ -561,6 +570,9 @@ export type RoleId = "admin" | "hr" | "head" | "staff";
 
 /** The signed-in user, as the browser sees it. */
 export interface SessionUser {
+  modules: string[];
+  moduleRevision: number;
+  restrictedModules?: string[];
   id: string;
   /** The organisation the user belongs to; every request runs inside it. */
   tenantId: string;
@@ -568,6 +580,9 @@ export interface SessionUser {
   email: string;
   fullName: string;
   role: RoleId;
+  payrollRole?: string;
+  financeRole?: string;
+  inventoryRole?: string;
   employeeNo: string | null;
   departmentCode: string | null;
 }

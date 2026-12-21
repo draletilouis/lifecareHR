@@ -1,4 +1,5 @@
 "use client";
+import { visibleField } from "@/shared/modules";
 import { useContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePanes } from "./usePanes";
 import { ListPreferences, usePreferences } from "./ListPreferences";
@@ -76,7 +77,7 @@ const useStyles = makeStyles({
   search: { marginLeft: "auto", width: "260px" },
   chips: { padding: "6px 24px 0" },
   gridWrap: { flexGrow: 1, overflow: "auto", outline: "none", padding: "0 12px 12px" },
-  headerCell: { fontWeight: tokens.fontWeightSemibold, backgroundColor: tokens.colorNeutralBackground1, position: "sticky", top: 0, zIndex: 1 },
+  headerCell: { fontWeight: tokens.fontWeightSemibold, backgroundColor: "var(--lc-table-head)", position: "sticky", top: 0, zIndex: 1 },
   row: { cursor: "default", userSelect: "none" },
   selected: {
     backgroundColor: tokens.colorBrandBackground2,
@@ -185,9 +186,9 @@ export function ListPage({ page }: { page: ListPageDef }) {
   const { dispatchToast } = useToastController(TOASTER_ID);
   const rowRefs = useRef(new Map<string, HTMLElement>());
   const gridRef = useRef<HTMLDivElement>(null);
-  const available = page.columns.map((c) => fieldOf(table, c)).filter((f) => fieldVisible(user.role, table, f));
+  const available = page.columns.map((c) => fieldOf(table, c)).filter((f) => visibleField(user, table.id, f.name) && fieldVisible(user.role, table, f));
   const columns = available.filter(c => c.name === table.keyField || !prefs.hidden.includes(c.name));
-  const filterable = table.fields.filter((f) => f.type !== "guid" && !f.computed && fieldVisible(user.role, table, f));
+  const filterable = table.fields.filter((f) => f.type !== "guid" && !f.computed && visibleField(user, table.id, f.name) && fieldVisible(user.role, table, f));
 
   const frequent = [table.keyField, table.descriptionField, "status", "departmentCode", "endDate", "blocked", ...page.columns.slice(0, 3)];
   const shown = filterable.filter(f => frequent.includes(f.name) || state.filters[f.name] || extraFilters.includes(f.name));
@@ -353,7 +354,7 @@ export function ListPage({ page }: { page: ListPageDef }) {
             label={`${page.caption} actions`}
             groups={[
               [
-                { key: "new", caption: "New", icon: <Add20Regular />, onClick: newRecord, hidden: !mayInsert || !page.cardPage, shortcut: "Alt+N" },
+                { key: "new", primary: true, caption: "New", icon: <Add20Regular />, onClick: newRecord, hidden: !mayInsert || !page.cardPage, shortcut: "Alt+N" },
                 {
                   key: "open",
                   caption: mayEdit ? "Edit" : "View",
@@ -487,7 +488,7 @@ export function ListPage({ page }: { page: ListPageDef }) {
               )}
             </DialogContent>
             <DialogActions>
-              <Button appearance="primary" onClick={doDelete} disabled={del.isPending}>
+              <Button className="lc-destructive" appearance="primary" onClick={doDelete} disabled={del.isPending}>
                 Delete
               </Button>
               <Button onClick={() => setConfirmDelete(false)}>Cancel</Button>

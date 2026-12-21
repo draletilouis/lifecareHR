@@ -67,7 +67,7 @@ export function SignIn({ tenant, showLocalAccounts }: { tenant: SignInTenant | n
 
   return (
     <main className={s.page}>
-      <form className={s.card} onSubmit={submit}>
+      <form className={`lc-signin ${s.card}`} onSubmit={submit}>
         <Text as="h1" className={s.product}>
           <LeforiMark size={34} front="#4778BD" back="#1A3862" />
           <span><span className={s.productName}>{productName}</span>{tenant?.name ?? "Sign in"}</span>
@@ -105,6 +105,7 @@ export function SignIn({ tenant, showLocalAccounts }: { tenant: SignInTenant | n
             ))}
           </Text>
         )}
+        <a href="/platform">Platform administration</a>
       </form>
     </main>
   );

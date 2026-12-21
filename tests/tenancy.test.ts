@@ -188,3 +188,35 @@ test("a new, empty installation gets no tenant until one is set up", async () =>
   await migrate(db as unknown as Parameters<typeof migrate>[0], { migrationsFolder });
   assert.equal((await db.select().from(tenants)).length, 0);
 });
+
+test("upgrading the previous module defaults preserves removals and restrictions", async () => {
+  const old = mkdtempSync(path.join(tmpdir(), "lefori-defaults-"));
+  cpSync(migrationsFolder, old, {recursive:true});
+  const journalPath = path.join(old,"meta","_journal.json");
+  const journal = JSON.parse(readFileSync(journalPath,"utf8"));
+  journal.entries = journal.entries.filter((e: {tag:string}) => e.tag < "0008");
+  writeFileSync(journalPath,JSON.stringify(journal));
+  const pg = new PGlite();
+  try {
+    const db = drizzle(pg,{schema});
+    await migrate(db,{migrationsFolder:old});
+    const ids = await db.insert(tenants).values([{slug:"old"},{slug:"removed"},{slug:"restricted"}]).returning();
+    for (const org of ids) {
+      await db.execute(sql`insert into module_settings (tenant_id,restricted) values (${org.id},${org.slug==="restricted"?"{tasks}":"{}"}::text[])`);
+    }
+    await db.insert(schema.changeLogEntries).values({tenantId:ids[1].id,recordId:ids[1].id,tableId:"modules",field:"tasks",type:"Modify",newValue:"Disabled"});
+    await migrate(db,{migrationsFolder});
+    const rows = await db.select().from(schema.moduleSettings);
+    for (const org of ids) {
+      const row = rows.find(r=>r.tenantId===org.id)!;
+      assert.equal(row.enabled.includes("tasks"),org.slug==="old");
+      assert.ok(row.enabled.includes("inventory"));
+      assert.ok(row.enabled.includes("purchases"));
+      assert.ok(row.enabled.includes("sales"));
+      assert.ok(row.enabled.includes("finance"));
+      assert.equal(row.enabled.includes("payroll"),row.enabled.includes("people"));
+      for(const key of ["attendance","leave","roster"])assert.equal(row.enabled.includes(key),row.enabled.includes("people"));
+      assert.equal(row.revision,org.slug==="old"?8:7);
+    }
+  } finally { await pg.close(); }
+});

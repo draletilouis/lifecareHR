@@ -1,0 +1,66 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {PGlite} from "@electric-sql/pglite";
+import {drizzle} from "drizzle-orm/pglite";
+import {migrate} from "drizzle-orm/pglite/migrator";
+import * as schema from "../src/db/schema.ts";
+import {inTenant} from "../src/db/tenancy.ts";
+import type {Db} from "../src/db/client.ts";
+import {seed, LOCAL_DEMO_PASSWORD} from "../src/db/seed.ts";
+import {directory, loginPlatform, logoutPlatform, manageOrganisation, recentChanges} from "../src/server/platform.ts";
+import {changeModule} from "../src/server/modules.ts";
+import {hashToken,verifyPassword} from "../src/server/password.ts";
+
+test("platform access is separate, changes are scoped and auditable, suspension revokes sessions",async () => {
+  const pg = new PGlite();
+  try {
+    const database = drizzle(pg,{schema});
+    await migrate(database,{migrationsFolder:"drizzle"});
+    const db = database as unknown as Db;
+    await seed(db,{sampleData:true});
+    await assert.rejects(loginPlatform(db,"daniel@example.test",LOCAL_DEMO_PASSWORD),/failed/);
+    await assert.rejects(directory(db,""),/Sign in/);
+    const token = await loginPlatform(db,"platform@example.test",LOCAL_DEMO_PASSWORD);
+    const list = async () => (await directory(db,token)).organisations;
+    const [a,b] = await list();
+    const scoped = <T>(fn:(tx:Db)=>Promise<T>) => inTenant(db,a.id,fn);
+    await assert.rejects(scoped(tx=>tx.select().from(schema.platformAdmins)));
+    await assert.rejects(scoped(tx=>tx.select().from(schema.platformSessions)));
+    const [user] = await scoped(tx=>tx.select().from(schema.users));
+    await scoped(tx=>tx.insert(schema.sessions).values({userId:user.id,tokenHash:hashToken("local"),expiresAt:new Date(Date.now()+60000)}));
+    const action = (body:object) => manageOrganisation(db,token,{tenantId:a.id,...body});
+    const remove = {action:"module",id:"contracts",mode:"restrict",revision:0};
+    await assert.rejects(manageOrganisation(db,"local",{tenantId:a.id,...remove}),/Sign in/);
+    await assert.rejects(action({...remove,id:"people"}),/requires/);
+    await action(remove);
+    await assert.rejects(action(remove),/Refresh/);
+    const [updated,untouched] = await list();
+    assert.deepEqual(updated.restricted,["contracts"]);
+    assert.deepEqual(untouched,b);
+    const admin = {role:"admin" as const,tenantId:a.id,id:user.id,fullName:"Local",email:user.email,
+      tenantName:a.name,employeeNo:null,departmentCode:null,moduleRevision:1,modules:updated.enabled};
+    await assert.rejects(scoped(tx=>changeModule(tx,admin,{id:"contracts",enabled:true,revision:1,mode:"allow"})),/restricted/);
+    await action({...remove,mode:"release",revision:1});
+    await scoped(tx=>changeModule(tx,admin,{id:"contracts",enabled:true,revision:2}));
+    assert.deepEqual(a.enabled,["people","contracts","inventory","purchases","sales","finance","tax","payroll","attendance","leave","roster","tasks"]);
+    assert.ok((await list())[0].enabled.includes("tasks"));
+    await action({action:"suspend",previous:"active"});
+    assert.equal((await scoped(tx=>tx.select().from(schema.sessions))).length,0);
+    assert.equal((await list())[0].status,"suspended");
+    await action({action:"resume",previous:"suspended"});
+    await action({action:"rename",previous:a.name,name:"Renamed"});
+    const history = await recentChanges(db,token,a.id);
+    assert.equal(history.length,6);
+    assert.ok(history.some(h=>h.actor === "Platform: platform@example.test"));
+    const newOrg = {action:"create",slug:"test-centre",name:"Test Centre",email:"first@example.test",password:"Admin-test-123"};
+    const {id} = await action(newOrg);
+    await assert.rejects(action(newOrg),/already/);
+    const [first] = await inTenant(db,id,tx=>tx.select().from(schema.users));
+    assert.equal(first.role,"admin");
+    assert.ok(await verifyPassword(newOrg.password,first.passwordHash));
+    assert.deepEqual((await list()).find(o=>o.id===id)?.enabled,a.enabled);
+    assert.equal((await list()).length,3);
+    await logoutPlatform(db,token);
+    await assert.rejects(directory(db,token),/Sign in/);
+  } finally { await pg.close(); }
+});

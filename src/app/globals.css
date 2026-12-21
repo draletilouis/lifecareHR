@@ -21,10 +21,10 @@ body {
 .lc-attention {
   align-self: start;
   margin-top: 24px;
-  border-top: 3px solid #1A3862;
+  border-top:1px solid #d7e1ec;
   padding: 16px 20px;
   background: white;
-  box-shadow: 0 1px 5px #0d1e3518;
+
 }
 .lc-attention h2 { font-size: 20px; margin: 0 0 18px; color: #1A3862; }
 .lc-attention section + section { margin-top: 18px; }
@@ -46,8 +46,6 @@ body {
 .lc-group:hover, .lc-task:hover { background: #EEF3FA; }
 .lc-group [data-deadline="past"], .lc-unsaved { color: #a52d38; }
 .lc-group [data-deadline="next30"] { color: #8b5107; }
-.lc-dashboard a[data-deadline="past"] { background: #ae3945; }
-.lc-dashboard a[data-deadline="next30"] { background: #ffdb95; color: #583300; }
 .lc-status { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 4px; padding: 1px 6px; background: #edf1f5; }
 .lc-status[data-state="active"] { background: #d9f3ed; color: #065f55; }
 .lc-status[data-state="suspended"], .lc-status[data-state="draft"] { background: #fff1cc; color: #754400; }

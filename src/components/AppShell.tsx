@@ -16,9 +16,10 @@ import {
   MenuItemCheckbox,
 } from "@fluentui/react-components";
 import { Alert20Regular, Settings20Regular, Table20Regular, Search20Regular, Key20Regular, SignOut20Regular } from "@fluentui/react-icons";
-import { useQueryClient } from "@tanstack/react-query";
-import { accessTo, roles, type RoleDef, type SessionUser } from "@/shared/meta";
-import { auth, useList } from "@/lib/api";
+import { moduleRole } from "@/shared/modules";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { accessTo, type RoleDef, type SessionUser } from "@/shared/meta";
+import { auth, request, useList } from "@/lib/api";
 import { useRouter } from "next/navigation";
 import { canLeaveCard } from "./cardGuard";
 import { TellMe } from "./TellMe";
@@ -38,7 +39,7 @@ export function useUser(): SessionUser {
 
 /** The signed-in user's role: navigation, Role Center and actions. */
 export function useRole(): RoleDef {
-  return roles[useUser().role];
+  return moduleRole(useUser());
 }
 
 const useStyles = makeStyles({
@@ -48,7 +49,7 @@ const useStyles = makeStyles({
 
 export function AppShell({ user, children }: { user: SessionUser; children: React.ReactNode }) {
   const s = useStyles();
-  const role = roles[user.role];
+  const role = moduleRole(user);
   const qc = useQueryClient();
   const router = useRouter();
   const [views, setViews] = useState<(() => void) | null>(null);
@@ -58,7 +59,13 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
   useEffect(() => {
     try { setCompact(localStorage.getItem(preference) === "true"); } catch { /* Session only */ }
   }, [preference]);
-  const contracts = !!accessTo(user.role, "contracts");
+  const tasks = user.modules.includes("tasks");
+  const config = useQuery({ queryKey: ["modules", user.id], queryFn: () => request<{revision:number}>("/api/modules"), refetchInterval: 60000 });
+  useEffect(() => {
+    if (config.data && config.data.revision !== user.moduleRevision) window.location.reload();
+  }, [config.data, user.moduleRevision]);
+  const notifications = useQuery({ queryKey: ["tasks", "alerts"], queryFn: () => request<{unread:number}>("/api/tasks?id=alerts"), enabled: tasks, refetchInterval: 30000 });
+  const contracts = user.modules.includes("contracts") && !!accessTo(user.role, "contracts");
   const expired = useList("contracts", { filters: { status: "active", endDate: "past" }, limit: 0 }, contracts);
   const due = useList("contracts", { filters: { status: "active", endDate: "next30" }, limit: 0 }, contracts);
   const alerts = [
@@ -97,24 +104,27 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
             <Search20Regular /><span>Search pages and actions</span><kbd>Alt + Q</kbd>
           </button>
           <div className="lc-tools">
-            {contracts && <Menu onOpenChange={(_, data) => {
+            {(contracts || tasks) && <Menu onOpenChange={(_, data) => {
               if (data.open) for (const alert of alerts) void alert.result.refetch();
             }}>
               <MenuTrigger disableButtonEnhancement>
-                <button type="button" className="lc-bell" aria-label="Notifications" data-alerts={count > 0}>
+                <button type="button" className="lc-bell" aria-label="Notifications" data-alerts={(contracts && count > 0) || (tasks && !!notifications.data?.unread)}>
                   <Alert20Regular />
                 </button>
               </MenuTrigger>
               <MenuPopover>
                 <MenuList>
-                  <MenuGroup>
+                  {tasks && <MenuItem onClick={() => { if (canLeaveCard()) router.push("/p/tasks?view=Unread"); }}>
+                    Tasks &amp; Inquiries · {notifications.data?.unread ?? 0} unread
+                  </MenuItem>}
+                  {contracts && <MenuGroup>
                     <MenuGroupHeader>Contract alerts</MenuGroupHeader>
                     {alerts.map(({ caption, period, result }) => (
                       <MenuItem key={period} onClick={() => {
                         if (canLeaveCard()) router.push("/p/contracts?f.status=active&f.endDate=" + period);
                       }}>{caption} · {result.isError ? "Unavailable" : result.data?.total ?? "…"}</MenuItem>
                     ))}
-                  </MenuGroup>
+                  </MenuGroup>}
                 </MenuList>
               </MenuPopover>
             </Menu>}

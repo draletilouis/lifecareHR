@@ -31,6 +31,7 @@ function groupsFor(role: RoleDef) {
     const actions: Entry[] = [];
     for (const item of area.items) {
       const page = pages[item.page];
+      if (!page) continue;
       const table = tables[page.table];
       if (page.kind === "list" && page.cardPage && canInsert(role.id, table)) {
         actions.push({ caption: "New " + table.caption.toLowerCase(), href: "/p/" + page.cardPage + "/new", icon: <Add16Regular /> });
@@ -51,16 +52,10 @@ export function NavBar({ role }: { role: RoleDef }) {
   const params = useSearchParams();
   const [open, setOpen] = useState("");
   const page = pages[pathname.split("/")[2]];
-  const list = page?.kind === "card" ? page.listPage : page?.id;
+  const list = page?.kind === "card" ? page.listPage : page?.id ?? pathname.split("/")[2];
   const areas = groupsFor(role);
-  const records = areas.map(area => ({
-    title: area.title,
-    items: area.groups.filter(g => g.title === "Records" || g.title === "Actions").flatMap(g => g.items),
-  }));
-  const reports = unique(role.areas.flatMap(a => a.reports ?? []).map(entry));
-  const setup = unique(role.areas.flatMap(a => a.setup ?? []).map(entry));
-  const shared = [{ title: "Reports", items: reports }, { title: "Setup", items: setup }].filter(g => g.items.length);
-  const all = [...records, ...shared];
+  const all=areas.map(area=>({title:area.title,items:unique(area.groups.flatMap(g=>g.items))}));
+  const reports=all.flatMap(a=>a.items);
   const current = reports.find(item => {
     const [path, query] = item.href.split("?");
     return query && path === pathname && Array.from(new URLSearchParams(query)).every(([key, value]) => params.get(key) === value);
@@ -109,13 +104,10 @@ export function NavBar({ role }: { role: RoleDef }) {
         const first = groups[0].items[0];
         const cls = i >= 2 ? "lc-later" : "";
         if (groups.length === 1 && groups[0].items.length === 1) {
-          return <Link key={title} href={first.href} className={cls} aria-current={title === active ? "page" : undefined}>{title}</Link>;
+          return <Link key={title} href={first.href} className={cls} aria-current={title === active ? "page" : undefined}>{title==="Work"||title==="Operations"||title==="People"?first.caption:title}</Link>;
         }
-        // Keep People compact. Audit reports are also available in Reports.
-        return dropdown(title, groups.length > 3 ? groups.filter(g => g.title !== "Reports") : groups, cls);
+        return dropdown(title,groups,cls);
       })}
-      {shared.map(group => dropdown(group.title, [group], "lc-secondary"))}
-      {shared.length > 0 && dropdown("More", shared, "lc-more")}
       {dropdown("All menus", all, "lc-explorer")}
     </nav>
   );

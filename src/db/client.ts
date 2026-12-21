@@ -35,7 +35,7 @@ async function open(): Promise<Db> {
     const { PGlite } = await import("@electric-sql/pglite");
     const { drizzle } = await import("drizzle-orm/pglite");
     const { migrate } = await import("drizzle-orm/pglite/migrator");
-    const dir = path.join(process.cwd(), ".data", "lifecare");
+    const dir = process.env.LIFECARE_SAMPLE_DIR || path.join(process.cwd(), ".data", "lifecare");
     mkdirSync(dir, { recursive: true });
     const pg = drizzle(new PGlite(dir), { schema });
     await migrate(pg, { migrationsFolder });

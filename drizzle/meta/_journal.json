@@ -43,6 +43,90 @@
       "when": 1797596731310,
       "tag": "0005_numbering_mode",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797674365713,
+      "tag": "0006_modules_and_work",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797675070058,
+      "tag": "0007_platform_console",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797675541010,
+      "tag": "0008_enable_all_modules",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797675944387,
+      "tag": "0009_inventory",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797676766063,
+      "tag": "0010_inventory_tax",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797683399209,
+      "tag": "0011_purchases",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797684193088,
+      "tag": "0012_sales",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797836966814,
+      "tag": "0013_finance",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797837861957,
+      "tag": "0014_finance_operations",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797838888477,
+      "tag": "0015_payroll",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797839892431,
+      "tag": "0016_payroll_operations",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797842174060,
+      "tag": "0017_time_leave",
+      "breakpoints": true
     }
   ]
 }

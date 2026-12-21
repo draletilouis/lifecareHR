@@ -3,6 +3,7 @@ import { productName } from "@/shared/product";
 import { currentTenant } from "@/server/session";
 import { Providers } from "./providers";
 import "./globals.css";
+import "./controls.css";
 
 /** The browser tab shows the organisation of this web address. */
 export async function generateMetadata(): Promise<Metadata> {

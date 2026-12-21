@@ -1,5 +1,10 @@
 import "server-only";
-import { and, asc, count, desc, eq, gte, ilike, lt, lte, or, sql, type SQL } from "drizzle-orm";
+import { purchaseAttachment } from "./purchases";
+import { inventoryAttachment } from "./inventory";
+import { guard } from "./modules";
+import { workRecord } from "./work";
+import { ownership, visibleField } from "@/shared/modules";
+import { notInArray, and, asc, count, desc, eq, gte, ilike, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { withTenant, type Db } from "@/db/client";
 import { changeLogEntries, contractors, contracts, departments, employees, employmentHistory, noSeries, users } from "@/db/schema";
@@ -58,6 +63,14 @@ const NONE = sql`false`;
 
 /** Limits which records a user can reach: all, their department, or only their own. */
 function scopeWhere(user: SessionUser, def: TableDef, t: PgTable): SQL | undefined {
+  if (def.id === "changeLog") {
+    const hidden = Object.keys(ownership).filter(key => !user.modules.includes(ownership[key]) || (["tasks","inventory","stockJournal","tax","purchases","sales","finance","payroll","attendance","roster","leave"].includes(key) && user.role !== "admin"));
+    return hidden.length ? notInArray(changeLogEntries.tableId, hidden) : undefined;
+  }
+  if (def.id === "noSeries") {
+    const hidden = [...(user.modules.includes("people") ? [] : ["EMP"]), ...(user.modules.includes("contracts") ? [] : ["CTR", "CON"]), "STKITEM", "STKDOC", "WORK"];
+    return notInArray(noSeries.code, hidden);
+  }
   const scope = permissionFor(user.role, def.id)?.scope ?? "all";
   if (scope === "all") return undefined;
   const empField = def.scope?.employee;
@@ -81,7 +94,7 @@ function project(user: SessionUser, def: TableDef, row: Row): Row {
   const extra = hooks[def.id]?.computed?.(row) ?? {};
   const full = { ...row, ...extra };
   const out: Row = { id: row.id };
-  for (const f of def.fields) if (fieldVisible(user.role, def, f, own)) out[f.name] = full[f.name];
+  for (const f of def.fields) if (visibleField(user, def.id, f.name) && fieldVisible(user.role, def, f, own)) out[f.name] = full[f.name];
   return out;
 }
 
@@ -110,7 +123,7 @@ const searchable = (f: FieldDef) => ["code", "text", "email", "phone", "lookup"]
 
 function buildWhere(user: SessionUser, def: TableDef, t: PgTable, p: ListParams): SQL | undefined {
   // Hidden fields can never be filtered, searched or sorted on, so they cannot be guessed.
-  const visible = def.fields.filter((f) => fieldVisible(user.role, def, f));
+  const visible = def.fields.filter((f) => visibleField(user, def.id, f.name) && fieldVisible(user.role, def, f));
   const parts: (SQL | undefined)[] = [scopeWhere(user, def, t)];
   for (const [name, value] of Object.entries(p.filters)) {
     if (def.id === "employees" && name === "profile" && value === "incomplete") {
@@ -143,10 +156,11 @@ export async function listRecords(user: SessionUser, tableId: string, p: ListPar
   const { def, t } = resolve(tableId);
   requireRead(user, def);
   const where = buildWhere(user, def, t, p);
-  const sortable = def.fields.find((f) => f.name === p.sort && fieldVisible(user.role, def, f) && column(t, f.name));
+  const sortable = def.fields.find((f) => f.name === p.sort && visibleField(user, def.id, f.name) && fieldVisible(user.role, def, f) && column(t, f.name));
   const sortField = sortable?.name ?? def.keyField;
   const order = p.dir === "desc" ? desc(column(t, sortField)) : asc(column(t, sortField));
   return withTenant(user.tenantId, async (db) => {
+    await guard(db, user, tableId);
     const rows = await db.select().from(t).where(where).orderBy(order, asc(column(t, "id"))).limit(p.limit).offset(p.offset);
     const [{ total }] = await db.select({ total: count() }).from(t).where(where);
     return { rows: (rows as Row[]).map((r) => project(user, def, r)), total };
@@ -154,6 +168,7 @@ export async function listRecords(user: SessionUser, tableId: string, p: ListPar
 }
 
 async function fetchRow(db: Db, user: SessionUser, def: TableDef, t: PgTable, id: string): Promise<Row> {
+  await guard(db, user, def.id);
   const missing = new UserError(`The ${def.caption.toLowerCase()} does not exist, or you do not have access to it.`, 404);
   if (!UUID.test(id)) throw missing;
   const [row] = await db
@@ -229,6 +244,12 @@ export async function insertRecord(user: SessionUser, tableId: string, values: R
   }
   try {
     return await withTenant(user.tenantId, async (tx) => {
+      await guard(tx, user, tableId);
+      if(tableId==="users"&&clean.payrollRole&&!user.modules.includes("payroll")) throw new UserError("Payroll is disabled.",403);
+      if(tableId==="users" && clean.financeRole && !user.modules.includes("finance")) throw new UserError("Finance is disabled.",403);
+      if (tableId === "users" && clean.inventoryRole && !user.modules.includes("inventory")) throw new UserError("Inventory is disabled.",403);
+      if (tableId === "users" && clean.employeeNo && !user.modules.includes("people")) throw new UserError("People is disabled.", 403);
+      if (tableId === "noSeries" && ["STKITEM","STKDOC","WORK","EMP","CTR","CON"].includes(String(clean.code))) throw new UserError("Reserved number series.");
       const ctx: HookCtx = { tx, user };
       for (const f of def.fields) await checkRelation(tx, f, clean[f.name] ?? null, clean);
       if (def.noSeries) clean[def.keyField] = await numberRecord(tx, def, t, asText(clean[def.keyField]));
@@ -260,6 +281,8 @@ export async function modifyRecord(user: SessionUser, tableId: string, id: strin
   try {
     return await withTenant(user.tenantId, async (tx) => {
       const old = await fetchRow(tx, user, def, t, id);
+      if (tableId === "noSeries" && field === "code" && ["WORK","STKITEM","STKDOC"].includes(String(r.value))) throw new UserError("Reserved number series.");
+      if (!visibleField(user, tableId, field)) throw new UserError("The module is disabled.", 403);
       if (!fieldWritable(user.role, def, f, isOwnRecord(user, def, old), old)) {
         if (!isUnlocked(def, old)) throw new UserError(`${def.caption} ${asText(old[def.keyField])} is ${asText(old[def.lock!.field])} and can no longer be changed.`, 409, field);
         throw new UserError(`You do not have permission to change ${f.caption}.`, 403, field);
@@ -368,6 +391,16 @@ export async function runAction(user: SessionUser, tableId: string, id: string, 
  * restricted details (or their own record); write needs modify rights on the table.
  */
 export async function assertAttachmentAccess(db: Db, user: SessionUser, tableId: string, recordId: string, write: boolean) {
+  if (tableId === "purchases") return purchaseAttachment(db,user,recordId,write);
+  if (tableId === "inventory" || tableId === "stockJournal") return inventoryAttachment(db,user,tableId,recordId,write);
+  if (tableId === "tasks") {
+    await guard(db, user, tableId);
+    const item = await workRecord(db, user, recordId);
+    if (write && (item.status === "Closed" || item.status === "Awaiting approval" || ![item.creator, item.assignee].includes(user.id))) {
+      throw new UserError("Attachments are locked.", 403);
+    }
+    return { key: item.no };
+  }
   const { def, t } = resolve(tableId);
   requireRead(user, def);
   if (!def.attachments) throw new UserError(`${def.caption} records do not take attachments.`, 400);

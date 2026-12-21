@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lefori · Payroll navigation preview</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#193554;font:14px/1.5 "Segoe UI",sans-serif}header,nav,.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header{background:#19385e;color:white;padding:12px 3%}header b{margin-right:auto;font-size:16px}header select{background:#274b75;color:white;border:1px solid #93aeca;border-radius:4px;padding:6px}button,select{font:inherit}button{border:0;background:white;color:#145585;cursor:pointer;padding:10px 12px;text-align:left}button:hover,button:focus-visible{background:#edf5fc}nav{padding:0 2%;border-bottom:1px solid #d4e0eb}nav button{border-bottom:3px solid transparent;color:#193554}nav button[aria-pressed=true]{border-color:#17629d;font-weight:600;background:#f4f8fc}main{max-width:1380px;margin:22px auto;padding:0 3%}h1,h2{margin:10px auto 12px 0;line-height:1.35}h1{font-size:24px}h2{font-size:18px}.primary,.primary:hover{background:#19385e;color:white;border-radius:4px;padding:8px 14px}.sub{padding:0;margin-bottom:18px}.scroll{overflow:auto}table{min-width:100%;border-collapse:collapse;white-space:nowrap}th,td{padding:10px 12px;text-align:left;border-bottom:1px solid #dce5ef;font-weight:400}th{background:#f0f5fa}td button{padding:2px 0;font-weight:600}p,small{color:#536b83}small{font-size:13px}footer{margin:28px 3%;border-top:1px solid #dce5ef;padding:14px 0;color:#536b83}.status{background:#e8f1fb;padding:3px 8px}.note{background:#eff8f6;padding:12px}.right{text-align:right;font-variant-numeric:tabular-nums}button:disabled{opacity:.6;cursor:default}details{padding:12px 0;border-bottom:1px solid #dce5ef}summary{cursor:pointer;font-weight:600}header label{display:flex;align-items:center;gap:8px}
+@media(max-width:650px){nav{gap:0}nav button{padding:8px 7px}header b{width:100%}main{margin-top:12px}h1{font-size:21px}}
+</style>
+<header><b>Life Care Hospital</b><span>Navigation preview · Sample data</span><label>View as <select id="role"><option>HR preparer</option><option>HR approver</option><option>Finance officer</option><option>Employee</option></select></label></header>
+<nav id="main" aria-label="Main"></nav><main id="page"></main><footer>Interactive proposal only. No data is saved or sent. <button onclick="location.reload()">Reset preview</button></footer>
+<script>
+const role=document.querySelector('#role'),page=document.querySelector('#page');
+let area='People',section='Payroll',tab='Pay runs',detail=false,state='Draft',issue=true;
+const groups={Home:['My work'],Work:['My tasks','Approvals','My payslips','My details'],People:['Employees','Departments','Contracts','Payroll'],Operations:['Inventory','Sales','Purchases'],Finance:['Accounts','Banking','Assets','Tax','Reports'],Administration:['Users and access','Organisation modules','Numbering','Change history']};
+const destinations={Accounts:['Chart of accounts','G/L entries','General journals','Expenses','Receivables & payables','Periods'],Banking:['Cash book','Bank reconciliation','Payroll payments'],Assets:['Fixed assets','Depreciation schedules'],Tax:['Tax balances','VAT filing','Payroll obligations'],Reports:['Trial balance','Profit & loss','Balance sheet','Cash flow','Payroll cost by department'],Inventory:['Items','Stock journals','Availability and lots','Item ledger','Replenishment'],Sales:['Orders and quotes','Customers','Posted invoices'],Purchases:['Purchase orders','Vendors','Posted invoices']};
+function buttons(list,current,fn){return list.map((x,i)=>'<button aria-pressed="'+(current===x)+'" onclick="'+fn+'('+i+')">'+x+'</button>').join('')}
+function areas(){return role.value==='Employee'?['Home','Work']:role.value==='Finance officer'?['Home','Work','Finance']:['Home','Work','People','Operations','Finance','Administration']}
+function sections(){return role.value==='Employee'&&area==='Work'?groups.Work.filter(a=>a!=='Approvals'):groups[area]}
+function jump(a,s){area=a;section=s||sections()[0];detail=false;tab='Pay runs';draw()}
+function go(i){const a=areas()[i];jump(a,a==='People'?'Payroll':undefined)}function sub(i){jump(area,sections()[i])}
+const tabs=['Pay runs','Employee pay','Inputs','Reports'];
+function inner(i){tab=tabs[i];detail=false;draw()}
+function table(head,rows){return '<div class="scroll"><table><thead><tr>'+head.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>'<td class="'+(typeof c==='number'?'right':'')+'">'+(typeof c==='number'?c.toLocaleString('en-GB'):c)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'}
+const staff=[['EMP-0001','A. Okello','Nursing',1500000,150000,290000,1360000],['EMP-0002','J. Kato','Laboratory',1250000,100000,215000,1135000],['EMP-0003','M. Akello','Pharmacy',1800000,100000,355000,1545000]];
+function links(list){return list.map(x=>'<details><summary>'+x+'</summary>Proposed page under '+area+' → '+section+'.</details>').join('')}
+function payroll(){
+ if(tab==='Employee pay')return table(['No.','Employee','Department','Base pay (UGX)'],staff.map(r=>r.slice(0,4)));
+ if(tab==='Reports')return links(['Payroll register','Variance from previous month','Statutory deductions','Department cost','Payment status']);
+ if(tab==='Inputs')return table(['Employee','Pay item','Amount (UGX)','Status'],staff.map((r,i)=>[r[1],i?'Transport':'Night duty',r[4],issue&&!i?'Review':'Checked']));
+ if(!detail)return '<h2>Monthly payroll</h2>'+table(['Run no.','Month','Status','Staff','Net pay (UGX)','Next step'],[['<button onclick="detail=true;draw()">PAY-2026-11</button>','November 2026','<span class="status">'+state+'</span>',3,4040000,state==='Draft'?(issue?'Review 1 change':'Submit for approval'):state==='Pending approval'?'Second HR officer':state==='Approved'?'Post payroll':'Finance payment']])+'<p>Open the run number to review the employee lines.</p>';
+ const approver=role.value==='HR approver';
+ let next=state==='Draft'?(approver?'Switch to HR preparer':issue?'Review change':'Submit for approval'):state==='Pending approval'?(approver?'Approve payroll':'Switch to HR approver'):state==='Approved'?(approver?'Switch to HR preparer':'Post payroll'):'View payment batch';
+ return '<div class="bar"><h2>PAY-2026-11 · '+state+'</h2><button onclick="detail=false;draw()">Back to runs</button>'+(approver&&state==='Pending approval'?'<button onclick="state=\'Draft\';issue=true;draw()">Return for review</button>':'')+'<button class="primary" onclick="advance()">'+next+'</button></div><p>November 2026 · 3 employees · UGX</p>'+(issue?'<p class="note">A. Okello has an additional UGX 50,000 for night duty this month. Review before submitting.</p>':'')+table(['No.','Employee','Department','Base pay','Allowances','Deductions','Net pay'],staff)+'<p><b>Gross 4,900,000 · Deductions 860,000 · Net pay 4,040,000</b></p><details><summary>Approval history</summary>Prepared by HR officer A'+(state!=='Draft'?' · Submitted for review':'')+(['Approved','Posted'].includes(state)?' · Approved by HR officer B':'')+(state==='Posted'?' · Posted by HR officer A':'')+'</details>';
+}
+function advance(){
+ if(state==='Posted'){role.value='Finance officer';jump('Finance','Banking');return}
+ if(state==='Pending approval'&&role.value!=='HR approver')role.value='HR approver';
+ else if(state!=='Pending approval'&&role.value==='HR approver')role.value='HR preparer';
+ else if(issue){if(confirm('Confirm the sample night duty allowance of UGX 150,000?'))issue=false}
+ else state=state==='Draft'?'Pending approval':state==='Pending approval'?'Approved':'Posted';
+ draw()
+}
+role.onchange=()=>jump(role.value==='Employee'?'Work':role.value==='Finance officer'?'Finance':'People',role.value==='Employee'?'My payslips':role.value==='Finance officer'?'Banking':'Payroll');
+function draw(){
+ document.querySelector('#main').innerHTML=buttons(areas(),area,'go');
+ let body='<small>'+area+' / '+section+'</small><div class="bar"><h1>'+section+'</h1>'+(area==='People'?'<label>Go to <select onchange="sub(this.selectedIndex)">'+sections().map(x=>'<option '+(x===section?'selected':'')+'>'+x+'</option>').join('')+'</select></label>':'')+'</div>'+(area==='People'||area==='Home'?'':'<nav class="sub" aria-label="Sections">'+buttons(sections(),section,'sub')+'</nav>');
+ if(section==='Payroll')body+='<nav class="sub" aria-label="Payroll">'+buttons(tabs,tab,'inner')+'</nav>'+payroll();
+ else if(section==='My payslips')body+=state==='Posted'?table(['Month','Base','Allowances','Deductions','Net pay (UGX)'],[['November 2026',...staff[0].slice(3)]]):'<p>November payslips are available after posting.</p>';
+ else if(section==='Banking')body+='<h2>Payroll payments</h2>'+table(['Run','Staff','Net pay (UGX)','Payment status'],[['PAY-2026-11',3,state==='Posted'?4040000:'—',state==='Posted'?'Ready for payment':'Awaiting payroll posting']])+'<p>Individual salaries stay in Payroll.</p>'+links(['Cash book','Bank reconciliation']);
+ else if(section==='My work'||section==='Approvals')body+=role.value.startsWith('HR')?'<button onclick="jump(\'People\',\'Payroll\');detail=true;draw()">November payroll · '+state+'</button>':'<button onclick="jump(\'Work\',\'My payslips\')">My payslips</button>';
+ else body+=destinations[section]?links(destinations[section]):'<p>Proposed location for '+section+'. This preview focuses on the payroll workflow.</p>';
+ page.innerHTML=body
+}
+draw()
+</script></html>

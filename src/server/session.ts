@@ -1,4 +1,5 @@
 import "server-only";
+import { settings } from "./modules";
 import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { and, eq, gt, sql } from "drizzle-orm";
@@ -32,7 +33,7 @@ export const currentTenant = cache(async (): Promise<Tenant | null> => {
 });
 
 /** The signed-in user, or null. Also slides the idle timeout forward. */
-export async function currentUser(): Promise<SessionUser | null> {
+export async function currentUser(touch = true): Promise<SessionUser | null> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
   const tenant = await currentTenant();
@@ -47,6 +48,9 @@ export async function currentUser(): Promise<SessionUser | null> {
         email: users.email,
         fullName: users.fullName,
         role: users.role,
+        payrollRole: users.payrollRole,
+        financeRole: users.financeRole,
+        inventoryRole: users.inventoryRole,
         employeeNo: users.employeeNo,
         blocked: users.blocked,
         departmentCode: employees.departmentCode,
@@ -60,24 +64,31 @@ export async function currentUser(): Promise<SessionUser | null> {
       await db.delete(sessions).where(eq(sessions.id, row.sessionId));
       return null;
     }
-    if (now.getTime() - row.lastSeenAt.getTime() > 60_000) {
+    if (touch && now.getTime() - row.lastSeenAt.getTime() > 60_000) {
       await db.update(sessions).set({ lastSeenAt: now }).where(eq(sessions.id, row.sessionId));
     }
+    const config = await settings(db);
     return {
+      modules: config.enabled,
+      moduleRevision: config.revision,
+      restrictedModules: config.restricted,
       id: row.id,
       tenantId: tenant.id,
       tenantName: tenant.name,
       email: row.email,
       fullName: row.fullName,
       role: row.role as RoleId,
+      payrollRole: row.payrollRole,
+      financeRole: row.financeRole,
+      inventoryRole: row.inventoryRole,
       employeeNo: row.employeeNo || null,
       departmentCode: row.departmentCode || null,
     };
   });
 }
 
-export async function requireUser(): Promise<SessionUser> {
-  const u = await currentUser();
+export async function requireUser(touch = true): Promise<SessionUser> {
+  const u = await currentUser(touch);
   if (!u) throw new UserError("Your session has ended. Sign in again.", 401);
   return u;
 }

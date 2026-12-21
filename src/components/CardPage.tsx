@@ -1,4 +1,5 @@
 "use client";
+import { visibleField } from "@/shared/modules";
 import { useEffect, useRef, useState } from "react";
 import { usePanes } from "./usePanes";
 import { canLeaveCard, useCardGuard } from "./cardGuard";
@@ -256,7 +257,7 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
   const desc = table.descriptionField ? record[table.descriptionField] : undefined;
   const title = isNew ? `New ${table.caption.toLowerCase()}` : [key, desc].filter(Boolean).map(String).join(" · ");
   const visibleGroups = page.groups
-    .map((g) => ({ caption: g.caption, fields: g.fields.map((n) => fieldOf(table, n)).filter((f) => fieldVisible(user.role, table, f, own)) }))
+    .map((g) => ({ caption: g.caption, fields: g.fields.map((n) => fieldOf(table, n)).filter((f) => visibleField(user, table.id, f.name) && fieldVisible(user.role, table, f, own)) }))
     .filter((g) => g.fields.length);
   const anyWritable = visibleGroups.some((g) => g.fields.some((f) => fieldWritable(user.role, table, f, own, isNew ? undefined : row)));
   const locked = !isNew && !isUnlocked(table, row);
@@ -333,7 +334,7 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
             label={`${page.caption} actions`}
             groups={[
               [
-                { key: "new", caption: "New", icon: <Add20Regular />, onClick: () => canLeaveCard() && router.push(`/p/${page.id}/new`), hidden: !mayInsert || isNew, shortcut: "Alt+N" },
+                { key: "new", primary: true, caption: "New", icon: <Add20Regular />, onClick: () => canLeaveCard() && router.push(`/p/${page.id}/new`), hidden: !mayInsert || isNew, shortcut: "Alt+N" },
                 { key: "delete", caption: "Delete", icon: <Delete20Regular />, onClick: () => setConfirmDelete(true), hidden: !mayDelete || isNew || locked },
               ],
               processActions,
@@ -484,7 +485,7 @@ export function CardPage({ page, id }: { page: CardPageDef; id: string }) {
               {table.caption} <b>{String(key ?? "")}</b> will be deleted. The deletion is recorded in the change log.
             </DialogContent>
             <DialogActions>
-              <Button appearance="primary" onClick={doDelete} disabled={del.isPending}>
+              <Button className="lc-destructive" appearance="primary" onClick={doDelete} disabled={del.isPending}>
                 Delete
               </Button>
               <Button onClick={() => setConfirmDelete(false)}>Cancel</Button>

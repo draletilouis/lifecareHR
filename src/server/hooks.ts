@@ -1,7 +1,7 @@
 import "server-only";
-import { and, count, eq, inArray, ne } from "drizzle-orm";
+import { and, count, eq, inArray, ne, or } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { contractors, contracts, employees, employmentHistory, sessions, users } from "@/db/schema";
+import { contractors, contracts, employees, employmentHistory, payProfiles, sessions, users, workItems } from "@/db/schema";
 import { fieldOf, tables, type SessionUser } from "@/shared/meta";
 import { displayValue, kampalaToday, type FieldValue } from "@/shared/validate";
 import { getNextNo } from "./noSeries";
@@ -85,6 +85,8 @@ const employeeHooks: TableHooks = {
     await addHistory(ctx, row, event, displayValue(f, old[field]), displayValue(f, row[field]));
   },
   async beforeDelete(ctx, old) {
+    const [profile]=await ctx.tx.select({id:payProfiles.id}).from(payProfiles).where(eq(payProfiles.employee,old.id)).limit(1);
+    if(profile)throw new UserError("This employee has payroll history. Set their status to Terminated instead.");
     const [{ n: linked }] = await ctx.tx.select({ n: count() }).from(users).where(eq(users.employeeNo, String(old.no)));
     if (linked) throw new UserError(`Employee ${old.no} has a user account. Remove the link on the user first, or set the status to Terminated instead.`);
     const [{ n: reports }] = await ctx.tx.select({ n: count() }).from(employees).where(eq(employees.managerNo, String(old.no)));
@@ -127,12 +129,15 @@ const userHooks: TableHooks = {
   },
   async afterModify(ctx, old, _row, field) {
     // A changed role, link or block takes effect at once: the user signs in again.
-    if (field === "role" || field === "blocked" || field === "employeeNo" || field === "email") {
+    if (field === "payrollRole" || field === "financeRole" || field === "inventoryRole" || field === "role" || field === "blocked" || field === "employeeNo" || field === "email") {
       await ctx.tx.delete(sessions).where(eq(sessions.userId, old.id));
     }
   },
   async beforeDelete(ctx, old) {
     if (old.id === ctx.user.id) throw new UserError("You cannot delete your own account.");
+    const [linked] = await ctx.tx.select({id:workItems.id}).from(workItems)
+      .where(or(eq(workItems.creator,old.id),eq(workItems.assignee,old.id))).limit(1);
+    if (linked) throw new UserError("This account has a work history. Block it instead of deleting it.");
   },
 };
 

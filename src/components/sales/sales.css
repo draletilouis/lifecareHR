@@ -1,0 +1,13 @@
+.sl a { color:#14568a; }
+.sl aside { align-self:start; padding-bottom:20px; }
+.sl .sl-total { text-align:right; color:#1a3862; padding:14px 0; border-top:1px solid #d7e1ec; font-variant-numeric:tabular-nums; }
+.sl .iv-line .iv-link { margin-left:auto; }
+.sl .iv-confirm fieldset { margin:8px 0; border:0; }
+@media(min-width:1100px){
+  .sl .iv-lines .iv-fields { grid-template-columns:minmax(210px,2fr) 1fr 1fr 1fr minmax(130px,1fr) minmax(180px,1.3fr); }
+}
+@media print {
+  body:has(.sl) :is(header,nav,[role=banner],.sl-internal,.sl button:not(.iv-link),.sl [role=status],.sl .iv-confirm) { display:none!important; }
+  .sl .iv-scroll { overflow:visible; max-height:none; }
+  .sl th,.sl td { white-space:normal; padding:4px; }
+}

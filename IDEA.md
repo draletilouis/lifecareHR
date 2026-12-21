@@ -13,6 +13,8 @@ Each role gets one inbox showing what is waiting for them and who has to act nex
 
 ## Modules
 
+See the [Stockmaster review and organisation module plan](MODULES.md) for the expanded catalogue, administrator controls, dependencies and rollout.
+
 1. **Staff records**: one record per employee, with job, department, contract, status and history (transfers, suspension, rehire). Personal, medical and bank details are visible only to the right people.
 2. **Leave**: leave types and policies, allowances per employee and year, a leave ledger that explains every balance, and approval by the department head and then HR.
 3. **Contracts & documents**: contract files kept private, expiry tracking and renewal reminders.

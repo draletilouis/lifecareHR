@@ -1,12 +1,14 @@
+import { stockDemo,purchaseDemo,salesDemo } from "./stockDemo.ts";
 import { sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import type { Db } from "./client.ts";
 import { eq } from "drizzle-orm";
-import { contractors, contracts, departments, employees, employmentHistory, noSeries, tenants, users } from "./schema.ts";
+import { payProfiles,contractors, contracts, departments, employees, employmentHistory, noSeries, tenants, users } from "./schema.ts";
 import { ensureTenant, inTenant } from "./tenancy.ts";
 import { kampalaToday } from "../shared/validate.ts";
 import { getNextNo } from "../server/noSeries.ts";
-import { hashPassword } from "../server/password.ts";
+import { stockSetup, platformAdmins } from "./schema.ts";
+import { passwordProblem, hashPassword } from "../server/password.ts";
 
 /** Password of the fictional local sign-in accounts. Local embedded database only. */
 export const LOCAL_DEMO_PASSWORD = "Lifecare-demo-2026";
@@ -45,6 +47,14 @@ const nilePeople: Person[] = [
  * Runs as the database owner; each tenant's part runs inside that tenant (see inTenant).
  */
 export async function seed(db: Db, opts: { sampleData: boolean }) {
+  const platformEmail = opts.sampleData ? "platform@example.test" : process.env.SEED_PLATFORM_EMAIL?.trim().toLowerCase();
+  const platformPassword = opts.sampleData ? LOCAL_DEMO_PASSWORD : process.env.SEED_PLATFORM_PASSWORD;
+  if (platformEmail && platformPassword && await isEmpty(db, platformAdmins)) {
+    if (platformEmail.length > 90 || !/^\S+@\S+\.\S+$/.test(platformEmail) || passwordProblem(platformPassword)) {
+      throw new Error("Invalid platform administrator seed email or password.");
+    }
+    await db.insert(platformAdmins).values({email: platformEmail, passwordHash: await hashPassword(platformPassword)}).onConflictDoNothing();
+  }
   if (opts.sampleData) {
     const lifecare = await ensureTenant(db, { slug: "lifecare", name: "Life Care Hospital" });
     const nile = await ensureTenant(db, { slug: "nile", name: "Nile Clinic" });
@@ -69,6 +79,16 @@ export async function seed(db: Db, opts: { sampleData: boolean }) {
 export async function seedTenant(db: Db, opts: { admin?: { email: string; password: string }; sample?: Person[]; contracts?: boolean }) {
   // Every number series the modules need; added one by one so new modules extend older installations.
   const series = [
+    { code:"CUSTOMER",description:"Customers",prefix:"C-",digits:5 },
+    { code:"GL",description:"General journals",prefix:"GL-",digits:5,yearly:true },
+    { code:"SO",description:"Sales documents",prefix:"SO-",digits:5,yearly:true },
+    { code:"SI",description:"Posted sales invoices",prefix:"SI-",digits:5,yearly:true },
+    { code:"SC",description:"Sales credit notes",prefix:"SC-",digits:5,yearly:true },
+    { code: "VENDOR", description:"Vendors",prefix:"V-",digits:5 },
+    { code: "PO", description:"Purchase documents",prefix:"PO-",digits:5,yearly:true },
+    { code: "STKITEM", description: "Inventory items", prefix: "ITM-", digits: 5 },
+    { code: "STKDOC", description: "Item journals", prefix: "IJ-", digits: 5, yearly:true },
+    { code: "WORK", description: "Tasks & Inquiries", prefix: "WK-", digits: 4, yearly: true },
     { code: "EMP", description: "Employees", prefix: "EMP-", digits: 4 },
     { code: "CON", description: "Contractors", prefix: "CON-", digits: 4 },
     { code: "CTR", description: "Contracts", prefix: "CTR-", digits: 4, yearly: true },
@@ -79,6 +99,12 @@ export async function seedTenant(db: Db, opts: { admin?: { email: string; passwo
     const [found] = await db.select({ id: noSeries.id }).from(noSeries).where(eq(noSeries.code, ser.code));
     if (!found) await db.insert(noSeries).values(ser);
   }
+
+  await db.insert(stockSetup).values([
+    ["Location","MAIN","Main store"], ["Category","GENERAL","General supplies"],
+    ["Unit","PCS","Pieces"], ["Unit","BOX","Box"], ["Unit","PKT","Packet"], ["Unit","KG","Kilogram"],
+    ["Unit","L","Litre"], ["Unit","M","Metre"], ["Unit","PAIR","Pair"],
+  ].map(([kind,code,name])=>({kind,code,name}))).onConflictDoNothing();
 
   const sample = opts.sample;
   if (!sample) {
@@ -116,6 +142,7 @@ export async function seedTenant(db: Db, opts: { admin?: { email: string; passwo
         managerNo: mgr === null ? "" : nos[mgr],
         status: dept === "MAINT" ? "suspended" : "active",
         employmentDate: hired,
+        ...(opts.contracts ? {bankName:"Demo Bank",bankAccountNo:"0000"+String(100000+i)} : {}),
         workEmail: `${first.toLowerCase()}.${last.toLowerCase()}@example.test`,
         workPhone: `+256 772 ${String(100000 + i * 7919).slice(0, 6)}`,
       });
@@ -134,6 +161,10 @@ export async function seedTenant(db: Db, opts: { admin?: { email: string; passwo
 
   if (await isEmpty(db, users)) {
     const hash = await hashPassword(LOCAL_DEMO_PASSWORD);
+    if(opts.contracts) await db.insert(users).values({
+      email:"eva@example.test", fullName:"Eva (Demo payments)", role:"staff",
+      payrollRole:"pay", financeRole:"post", passwordHash:hash,
+    });
     const rows = await db.select({ no: employees.no, firstName: employees.firstName, lastName: employees.lastName }).from(employees);
     for (const [first, last, , , , role] of sample) {
       if (!role) continue;
@@ -147,6 +178,17 @@ export async function seedTenant(db: Db, opts: { admin?: { email: string; passwo
       });
     }
   }
+  if(opts.contracts&&await isEmpty(db,payProfiles)){
+    const rows=await db.select().from(employees);
+    for(const [i,row] of rows.entries()){
+      if(!people.some(([first,last])=>row.fullName===first+" "+last)) continue;
+      await db.insert(payProfiles).values({employee:row.id,month:"2024-01",base:1000000+i*50000,
+        allowance:100000,deduction:0,actor:"Sample data"});
+    }
+    for(const [email,payrollRole] of [["daniel@example.test","prepare"],["grace@example.test","approve"]])
+      await db.update(users).set({payrollRole}).where(eq(users.email,email));
+  }
+  if (opts.contracts) { await stockDemo(db); await purchaseDemo(db); await salesDemo(db); }
 }
 
 function shift(days: number) {

@@ -1,0 +1,122 @@
+// Use an isolated embedded demo. This test posts and reverses an expense.
+import assert from "node:assert/strict";
+import {createRequire} from "node:module";
+const port=Number(process.env.LIFECARE_TEST_PORT);
+assert(port>0 && port<65536);
+const {chromium}=createRequire(import.meta.url)("playwright");
+const browser=await chromium.launch({channel:process.env.LIFECARE_TEST_BROWSER || "chrome"});
+const page=await browser.newPage({baseURL:"http://127.0.0.1:"+port});
+page.setDefaultTimeout(30000);
+const errors=[];
+page.on("pageerror",e=>errors.push(e.message));
+const button=name=>page.getByRole("button",{name,exact:true});
+const checkWidth=async(name)=>{
+  if(name && process.env.FINANCE_SCREENSHOTS){
+    await page.setViewportSize({width:1170,height:780});
+    await page.screenshot({path:".data/"+name+".png"});
+  }
+  for (const width of [1280,390,320]) {
+    await page.setViewportSize({width,height:850});
+    if(name && width===320 && process.env.FINANCE_SCREENSHOTS) await page.screenshot({path:".data/"+name+"-mobile.png"});
+    assert(await page.locator("main").evaluate(el=>el.scrollWidth<=el.clientWidth+1),"Content overflow at "+width);
+  }
+};
+try {
+  await page.goto("/signin",{timeout:60000,waitUntil:"load"});
+  await page.locator('input[type="email"]').pressSequentially("daniel@example.test");
+  await page.locator('input[type="password"]').fill("Lifecare-demo-2026");
+  await button("Sign in").click();
+  await page.setViewportSize({width:1500,height:850});
+
+  await page.getByRole("navigation",{name:"Main"}).getByRole("link",{name:"Finance",exact:true}).click();
+  await button("1200").waitFor();
+  await checkWidth("finance-chart");
+  await button("1200").click();
+  await page.getByRole("table",{name:"G/L entries"}).getByText("Inventory",{exact:true}).first().waitFor();
+  await page.getByRole("button",{name:/^IJ-/}).first().click();
+  await page.getByRole("link",{name:"Open source document"}).click();
+  await page.getByRole("link",{name:"G/L entries"}).click();
+  await button("Show all entries").waitFor();
+  await button("Record expense").click();
+  await page.getByLabel("Description").fill("Courier charge");
+  await page.getByLabel("Amount (UGX)").fill("15000");
+  await button("Post expense").click();
+  await page.getByText("Courier charge",{exact:true}).first().waitFor();
+  await button("Reports").click();
+  await page.getByText(/Difference 0/).waitFor();
+  await page.getByRole("combobox",{name:"Report",exact:true}).selectOption("Profit & loss");
+  await page.getByText(/Net profit -15,000/).waitFor();
+  await page.getByRole("combobox",{name:"Report",exact:true}).selectOption("Cash flow");
+  await page.getByText(/Closing funds -15,000/).waitFor();
+  await button("Banking").click();
+  await page.getByRole("button",{name:/^GL-/}).first().click();
+  await button("Reverse journal").click();
+  await page.getByLabel("Reason").fill("Duplicate");
+  await button("Post reversal").click();
+  await page.getByText("Duplicate",{exact:true}).first().waitFor();
+  await button("New journal").click();
+  await page.getByLabel("Description").fill("Opening capital");
+  const codes=page.getByRole("combobox",{name:"Account",exact:true});
+  await codes.first().selectOption("1010");
+  await codes.last().selectOption("3000");
+  await page.getByLabel("Debit",{exact:true}).first().fill("100000");
+  assert(await button("Post journal").isDisabled());
+  await page.getByLabel("Credit",{exact:true}).last().fill("100000");
+  await checkWidth("finance-journal");
+  await button("Post journal").click();
+  await page.getByText("Opening capital",{exact:true}).first().waitFor();
+  await page.setViewportSize({width:1400,height:850});
+  await button("Reports").click();
+  await page.getByRole("combobox",{name:"Report",exact:true}).selectOption("Balance sheet");
+  await page.getByText("Bank",{exact:true}).waitFor();
+  const file=page.waitForEvent("download");await button("Export CSV").click();
+  assert.equal((await file).suggestedFilename(),"finance-reports.csv");
+  assert(!(await page.locator("main").innerText()).includes("-0"));
+  await checkWidth("finance-report");
+  await button("Tax").click();
+  await page.getByText("Output VAT",{exact:true}).waitFor();
+  await button("Accounts").click();
+  await button("Receivables & payables").click();
+  await page.getByText("No outstanding invoices.").waitFor();
+  await button("Banking").click();
+  await button("Bank reconciliation").click();
+  await button("New reconciliation").click();
+  const day=await page.getByLabel("Statement date").inputValue();
+  await page.getByLabel("Closing balance (UGX)").fill("100000");
+  await page.getByLabel("Import statement CSV").setInputFiles({name:"bank.csv",mimeType:"text/csv",
+    buffer:Buffer.from("Date,Reference,Amount\n"+day+",Opening,100000\n")});
+  await page.getByText(/Unmatched statement lines 0/).waitFor();
+  await checkWidth("finance-bank");
+  await button("Finish reconciliation").click();
+  await button("Export matches").waitFor();
+  await button("Assets").click();
+  await button("New fixed asset").click();
+  await page.getByLabel("Asset number").fill("FA-101");
+  await page.getByLabel("Description").fill("Laptop");
+  await page.getByLabel("In service").fill("2024-02-10");
+  await page.getByLabel("Cost (UGX)").fill("12000");
+  await page.getByLabel("Useful life (months)").fill("3");
+  await button("Post acquisition").click();
+  await page.getByRole("table",{name:"Depreciation schedule"}).getByText("2024-02-29").waitFor();
+  await checkWidth("finance-asset");
+  page.once("dialog",d=>d.accept());
+  await button("Post depreciation").click();
+  await page.getByText(/Depreciation posted/).waitFor();
+  assert(await button("Post depreciation").isDisabled());
+  await button("Tax").click();
+  await button("Tax filing").click();
+  await page.getByRole("table",{name:"VAT return"}).waitFor();
+  await button("Tax setup").click();
+  await page.getByLabel("VAT registered",{exact:true}).check();
+  await page.getByLabel("Organisation TIN").fill("TEST123");
+  await button("Save tax setup").click();
+  await page.getByLabel("Portal receipt number").fill("DEMO-TEST");
+  await button("Record portal filing").click();
+  await page.getByText("DEMO-TEST",{exact:true}).waitFor();
+  await checkWidth("finance-vat");
+  assert.deepEqual(errors,[]);
+  console.log("Passed Finance journal, expense, reversal, reports, CSV and mobile checks.");
+} catch(error){
+  console.error(errors,await page.locator("main").innerText().catch(()=>""));
+  throw error;
+} finally {await browser.close();}

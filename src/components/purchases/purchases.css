@@ -1,0 +1,17 @@
+.po .po-line { border-top:1px solid #d7e1ec; padding:12px 0; }
+.po .po-line .iv-bar { margin-bottom:8px; }
+.po .po-line .iv-bar .iv-link { margin-left:auto; }
+.po .po-line .iv-fields { gap:10px; grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr)); }
+.po .po-line .iv-fields label:first-child { grid-column:1 / -1; }
+.po aside { align-self:start; padding-bottom:20px; }
+.po a { color:#14568a; }
+@media(min-width:1300px){
+  .po .po-line .iv-fields { grid-template-columns:2fr 1fr 1fr 1fr; }
+  .po .po-line .iv-fields label:first-child { grid-column:auto; }
+}
+@media print {
+  body:has(.po) :is(header,nav,[role=banner],.po button:not(.iv-link),.po [role=status]) { display:none!important; }
+  .po .po-files { display:none; }
+  .po .iv-scroll { overflow:visible;max-height:none; }
+  .po td,.po th { white-space:normal; padding:4px; }
+}
