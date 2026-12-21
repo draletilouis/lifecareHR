@@ -10,8 +10,7 @@ import { useSearchParams } from "next/navigation";
 import { useUser } from "./AppShell";
 import { Attachments } from "./FactBoxes";
 import { catalogue } from "@/shared/modules";
-import { transitions, priorities, type Assignment } from "@/shared/workflow";
-import { kampalaToday } from "@/shared/validate";
+import { transitions, priorities, slaHours, slaState, slaTarget, type Assignment } from "@/shared/workflow";
 import { request } from "@/lib/api";
 import "./workspace.css";
 
@@ -62,6 +61,20 @@ export function Modules() {
 
 interface Summary extends Assignment {
   id: string; no: string; subject: string; kind: string; priority: string; dueDate: string | null;
+  slaStartedAt: string; escalationLevel: number;
+}
+
+const when = (d: Date) => d.toLocaleString("en-GB", {timeZone: "Africa/Kampala", dateStyle: "medium", timeStyle: "short"});
+
+// Response target, its state and any escalation, in the same words the SLA monitor uses.
+function Sla({item}: {item: Summary}) {
+  const state = slaState(item);
+  if (state === "Closed") return null;
+  const late = state === "Overdue";
+  return <small className={late ? "late" : ""} data-sla={state}>
+    {state === "With requester" ? "Awaiting the requester" : `${state} · respond by ${when(slaTarget(item))}`}
+    {item.escalationLevel > 0 && ` · Escalated${item.escalationLevel > 1 ? " to administrators" : ""}`}
+  </small>;
 }
 interface Queue {
   rows: Summary[];
@@ -97,14 +110,15 @@ export function Tasks() {
   if (queue.error) return <p className="workspace" role="alert">{queue.error.message}</p>;
   if (!data) return <p className="workspace">Loading work…</p>;
   const name = (id: string) => data.people.find(p => p.id === id)?.name || "Unknown";
-  const today = kampalaToday();
-  const overdue = (r: Summary) => !!r.dueDate && r.dueDate < today && r.status !== "Closed";
+  const overdue = (r: Summary) => slaState(r) === "Overdue";
   const filters: Record<string, (r: Summary) => boolean> = {
     All: () => true,
     Assigned: r => r.assignee === user.id && r.status !== "Closed",
     Review: r => r.creator === user.id && r.status === "Awaiting approval",
     Unread: r => data.unread.includes(r.id),
+    "At risk": r => slaState(r) === "At risk",
     Overdue: overdue,
+    Escalated: r => r.escalationLevel > 0 && r.status !== "Closed",
     Closed: r => r.status === "Closed",
   };
   const rows = data.rows.filter(Object.hasOwn(filters,view) ? filters[view] : filters.All).filter(r =>
@@ -126,7 +140,7 @@ export function Tasks() {
           <span><small>{data.unread.includes(r.id) && "● New · "}{r.no} · {r.kind} · {r.priority}</small>
             <strong>{r.subject}</strong><small>{name(r.creator)} → {name(r.assignee)}</small></span>
           <span><span className="lc-status" data-state={r.status === "Closed" ? "active" : r.status === "Awaiting approval" ? "draft" : ""}>{r.status}</span>
-            {r.dueDate && <small className={overdue(r) ? "late" : ""}>{overdue(r) ? "Overdue" : "Due"} {r.dueDate}</small>}</span>
+            <Sla item={r}/></span>
         </button>)}
       </section>
       {selected && <aside className="ws-panel ws-detail">
@@ -144,6 +158,7 @@ export function Tasks() {
           {!choices.length && <p>Add another active user before assigning work.</p>}
           <label>Priority<select name="priority">{priorities.map(p => <option key={p}>{p}</option>)}</select></label>
           <label>Due date<input type="date" name="dueDate"/></label>
+          <small>Without a due date the response target is {priorities.map(p => `${p} ${slaHours[p]} h`).join(", ")}. Missed targets escalate to both of you, then to administrators.</small>
           {create.error && <p role="alert">{create.error.message}</p>}
           <Button type="submit" appearance="primary" disabled={create.isPending || !choices.length}>Send</Button>
         </form> : <WorkDetail key={selected} id={selected} name={name} unread={data.unread.includes(selected)}/>}
@@ -174,6 +189,7 @@ function WorkDetail({id, name, unread}: {id:string; name:(id:string)=>string; un
     <h2>{item.subject}</h2>
     <p>{item.description}</p>
     <small>{name(item.creator)} → {name(item.assignee)} · {item.priority}{item.dueDate && " · Due " + item.dueDate}</small>
+    <Sla item={item}/>
     <Attachments table={{id:"tasks",caption:"Work item",keyField:"no",fields:[]}} row={{id:item.id}}
       editable={actions.includes("Reply") && item.status !== "Awaiting approval"}/>
     <h2>Activity</h2>

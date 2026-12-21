@@ -277,6 +277,10 @@ export const workItems = pgTable("work_items", {
   assignee: uuid("assignee").notNull().references(() => users.id),
   status: text("status").notNull().default("Open"),
   revision: integer("revision").notNull().default(0),
+  // The response clock starts at creation and restarts on Return or Reopen. Escalation only ever moves up a level.
+  slaStartedAt: timestamp("sla_started_at", { withTimezone: true }).notNull().defaultNow(),
+  escalationLevel: integer("escalation_level").notNull().default(0),
+  escalatedAt: timestamp("escalated_at", { withTimezone: true }),
   ...audit,
 }, t => [
   unique().on(t.tenantId, t.no),

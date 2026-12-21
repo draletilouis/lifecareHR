@@ -141,6 +141,13 @@
       "when": 1797842174061,
       "tag": "0019_local_vendor_compatibility",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797845829644,
+      "tag": "0020_work_escalation",
+      "breakpoints": true
     }
   ]
 }
