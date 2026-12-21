@@ -1,4 +1,4 @@
-import type { vendors,purchaseOrders,purchaseInvoices } from "../db/schema.ts";
+import type { purchaseVendors as vendors,purchaseOrders,purchaseInvoices } from "../db/schema.ts";
 import type { Journal,Item,StockLine } from "./inventory.ts";
 import { splitVat,taxTotals,type TaxConfig } from "./tax.ts";
 
