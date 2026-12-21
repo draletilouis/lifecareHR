@@ -42,7 +42,7 @@ test("platform access is separate, changes are scoped and auditable, suspension 
     await assert.rejects(scoped(tx=>changeModule(tx,admin,{id:"contracts",enabled:true,revision:1,mode:"allow"})),/restricted/);
     await action({...remove,mode:"release",revision:1});
     await scoped(tx=>changeModule(tx,admin,{id:"contracts",enabled:true,revision:2}));
-    assert.deepEqual(a.enabled,["people","contracts","inventory","transfers","supplies","purchases","sales","services","finance","tax","payroll","attendance","leave","roster","expenses","cashbook","tasks"]);
+    assert.deepEqual(a.enabled,["people","contracts","inventory","transfers","supplies","purchases","sales","services","finance","tax","payroll","attendance","leave","roster","expenses","deposits","cashbook","cashflow","tasks"]);
     assert.ok((await list())[0].enabled.includes("tasks"));
     await action({action:"suspend",previous:"active"});
     assert.equal((await scoped(tx=>tx.select().from(schema.sessions))).length,0);

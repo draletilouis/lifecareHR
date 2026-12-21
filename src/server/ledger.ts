@@ -1,6 +1,6 @@
 import {and,eq,isNotNull,asc} from "drizzle-orm";
 import type {Db} from "../db/client.ts";
-import {stockSetup,stockEntries,stockJournals,purchaseInvoices,sales,salesReturns} from "../db/schema.ts";
+import {deposits,stockSetup,stockEntries,stockJournals,purchaseInvoices,sales,salesReturns} from "../db/schema.ts";
 import {safe,total,type Bill,type Entry,type Line} from "../shared/finance.ts";
 import type {Payment} from "../shared/purchases.ts";
 
@@ -33,7 +33,9 @@ export async function operationalLedger(db:Db){
     const refund:Line[]=[];
     payments.forEach((payment,i)=>{
       const amount=customer?payment.amount:-payment.amount;
-      const pair=[line(cash[payment.method],amount),line(customer?"1100":"2000",-amount)];
+      // A deposit applied to an invoice moves money out of the deposit account instead of a fund.
+      const fund=payment.method==="Deposit"?(customer?"2300":"1400"):cash[payment.method];
+      const pair=[line(fund,amount),line(customer?"1100":"2000",-amount)];
       add({...original,no:original.no+"/P"+(i+1),day:payment.date,source:customer?"Collection":"Payment",
         reference:payment.reference,actor:payment.by,lines:pair});
       refund.push(...opposite(pair));
@@ -93,6 +95,21 @@ export async function operationalLedger(db:Db){
       if(r.refund) add({...back,no:r.no+"/R",source:"Refund",reference:r.refundReference||r.no,
         lines:[line("1100",r.refund),line(cash[r.refundMethod],-r.refund)]});
     }
+  }
+  // Deposits: money received ahead from customers, or advanced to suppliers, held on 2300 and 1400 until applied.
+  for(const d of await db.select().from(deposits)){
+    const customer=d.side==="Customer",held=customer?"2300":"1400";
+    const source=d.kind==="Opening"?"3000":cash[d.method];
+    const lines=customer?[line(source,d.amount),line(held,-d.amount)]:[line(held,d.amount),line(source,-d.amount)];
+    const base:Entry={journalId:d.id,no:d.no,description:d.party+(d.note?" · "+d.note:""),reference:d.reference,
+      source:d.kind==="Opening"?"Opening deposit":"Deposit",day:d.day,actor:d.actor,href:"/p/deposits?id="+d.id,lines};
+    add(base);
+    d.refunds.forEach((r,i)=>{
+      if(r.status!=="Paid") return;
+      const pair=customer?[line(held,r.amount),line(cash[r.method],-r.amount)]:[line(cash[r.method],r.amount),line(held,-r.amount)];
+      add({...base,no:d.no+"/R"+(i+1),source:"Deposit refund",reference:r.reference||d.no,day:r.day,actor:r.approvedBy,lines:pair});
+    });
+    if(d.reversed) add({...base,no:d.no+"/X",source:"Reversal",day:d.reversed,actor:d.reversedBy,lines:opposite(lines),reverses:d.no});
   }
   return {entries,bills};
 }

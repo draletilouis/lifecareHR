@@ -1,6 +1,8 @@
 import { and, eq, inArray, ne } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
-import { changeLogEntries, expenseClaims, moduleSettings, payRuns, purchaseOrders, requisitions, sales, salesReturns, stockJournals, transferOrders, workItems } from "../db/schema.ts";
+import { available as depositLeft } from "../shared/deposits.ts";
+import { voidedDocuments } from "./deposits.ts";
+import { changeLogEntries, deposits, expenseClaims, moduleSettings, payRuns, purchaseOrders, requisitions, sales, salesReturns, stockJournals, transferOrders, workItems } from "../db/schema.ts";
 import type { SessionUser } from "../shared/meta.ts";
 import { available, catalogue } from "../shared/modules.ts";
 import { UserError } from "./errors.ts";
@@ -73,6 +75,11 @@ export async function applyModule(db: Db, tenantId: string, actor: string, input
   if(!input.enabled&&mod.id==="supplies"){
     const [open]=await db.select({id:requisitions.id}).from(requisitions).where(inArray(requisitions.status,["Submitted","Approved"])).limit(1);
     if(open) throw new UserError("Decide, issue or close open requisitions before removing Department supplies.",409);
+  }
+  if(!input.enabled&&mod.id==="deposits"){
+    const voided=await voidedDocuments(db);
+    const held=(await db.select().from(deposits)).filter(d=>depositLeft(d,voided)>0||d.refunds.some(r=>r.status==="Requested"));
+    if(held.length) throw new UserError("Apply, refund or reverse the open deposits before removing Deposits.",409);
   }
   if(!input.enabled&&mod.id==="expenses"){
     const [open]=await db.select({id:expenseClaims.id}).from(expenseClaims).where(inArray(expenseClaims.status,["Submitted","Approved"])).limit(1);

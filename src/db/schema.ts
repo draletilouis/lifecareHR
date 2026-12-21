@@ -528,3 +528,22 @@ export const expenseClaims=pgTable("expense_claims",{
   entryNo:text("entry_no").notNull().default(""),
   revision:integer("revision").notNull().default(0),...audit,
 },t=>[unique().on(t.tenantId,t.no),index("expense_claimant").on(t.tenantId,t.claimant,t.status)]);
+
+// Money a customer paid ahead, or an advance paid to a supplier. Applied to invoices, refunded with a second person's approval.
+export const deposits=pgTable("deposits",{
+  id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),no:text("no").notNull(),
+  side:text("side").notNull(),partyId:uuid("party_id").notNull(),party:text("party").notNull(),
+  kind:text("kind").notNull(),day:date("day").notNull(),amount:amount("amount"),
+  method:text("method").notNull().default(""),reference:text("reference").notNull().default(""),note:text("note").notNull().default(""),
+  applications:jsonb("applications").$type<import("../shared/deposits.ts").Application[]>().notNull().default([]),
+  refunds:jsonb("refunds").$type<import("../shared/deposits.ts").Refund[]>().notNull().default([]),
+  reversed:text("reversed").notNull().default(""),reversedBy:text("reversed_by").notNull().default(""),
+  actor:text("actor").notNull(),revision:integer("revision").notNull().default(0),...audit,
+},t=>[unique().on(t.tenantId,t.no),index("deposit_party").on(t.tenantId,t.side,t.partyId)]);
+
+// Monthly budget per income or expense account, in thousandths of UGX.
+export const budgets=pgTable("finance_budgets",{
+  id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),
+  code:text("code").notNull(),month:text("month").notNull(),amount:amount("amount"),
+  actor:text("actor").notNull(),...audit,
+},t=>[unique().on(t.tenantId,t.code,t.month)]);

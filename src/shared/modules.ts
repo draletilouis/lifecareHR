@@ -16,7 +16,9 @@ export const catalogue = [
   { id:"leave", name:"Leave", description:"Requests, cover, approvals, annual allowances and ledger.", requires:["people"] },
   { id:"roster", name:"Duty roster", description:"Shift planning, publication and swaps.", requires:["people"] },
   { id: "expenses", name: "Expense claims", description: "Staff claim money spent for the organisation with receipts. Someone else approves, Finance reimburses.", requires: [] },
+  { id: "deposits", name: "Deposits", description: "Customer and supplier deposits and opening balances: receipts, application to invoices and refunds approved by a second person.", requires: [] },
   { id: "cashbook", name: "Cashbook", description: "Cash and bank accounts with running balances: receipts, payments and transfers between funds.", requires: ["finance"] },
+  { id: "cashflow", name: "Cash flow", description: "Monthly budgets against actuals and a cash forecast from funds, receivables, payables and budgets.", requires: ["cashbook"] },
   { id: "tasks", name: "Tasks & Inquiries", description: "Assign work, answer questions, attach evidence and approve results.", requires: [] },
 ];
 
@@ -25,7 +27,7 @@ export const defaultModules = catalogue.map(mod => mod.id);
 export const ownership: Record<string, string> = {
   attendance:"attendance", leave:"leave", roster:"roster",
   employees: "people", departments: "people", employmentHistory: "people",
-  vendors: "contracts", contracts: "contracts", tasks: "tasks", inventory: "inventory", transfers: "transfers", requisitions: "supplies", services: "services", expenses: "expenses", cashbook: "cashbook", stockJournal: "inventory", tax:"tax", purchases:"purchases", sales:"sales", finance:"finance", payroll:"payroll",
+  vendors: "contracts", contracts: "contracts", tasks: "tasks", inventory: "inventory", transfers: "transfers", requisitions: "supplies", services: "services", expenses: "expenses", cashbook: "cashbook", deposits: "deposits", budgets: "cashflow", stockJournal: "inventory", tax:"tax", purchases:"purchases", sales:"sales", finance:"finance", payroll:"payroll",
 };
 
 export function available(enabled: string[], table: string) {
@@ -69,6 +71,15 @@ export function canFinance(user:SessionUser){
 
 export function canCashbook(user:SessionUser){
   return canFinance(user)&&user.modules.includes("cashbook");
+}
+
+export function canCashflow(user:SessionUser){
+  return canCashbook(user)&&user.modules.includes("cashflow");
+}
+
+// Deposits follow the party: customers come with Sales, suppliers with Purchases.
+export function canDeposits(user:SessionUser){
+  return user.modules.includes("deposits")&&((user.modules.includes("sales")&&(canFinance(user)||canSell(user)))||(user.modules.includes("purchases")&&(canFinance(user)||canPurchase(user))));
 }
 
 export function payrollAccess(u:SessionUser){
@@ -121,7 +132,8 @@ export function moduleRole(user: SessionUser): RoleDef {
     ...(canSell(user)?[{page:"sales",caption:"Sales"}]:[]),
     ...(canPurchase(user)?[{page:"purchases",caption:"Purchases"}]:[]),
     ...(canTransfer(user)?[{page:"transfers",caption:"Transfers"}]:[]),
-    ...(canRequisition(user)&&canSeeStock(user)?[{page:"supplies",caption:"Department supplies"}]:[])
+    ...(canRequisition(user)&&canSeeStock(user)?[{page:"supplies",caption:"Department supplies"}]:[]),
+    ...(canDeposits(user)&&!canFinance(user)?[{page:"deposits",caption:"Deposits"}]:[])
   ];
   if(canRequisition(user)&&!canSeeStock(user)) work.items.push({page:"supplies",caption:"Department supplies"});
   if(user.modules.includes("expenses")) work.items.push({page:"expenses",caption:"Expense claims"});
@@ -133,7 +145,8 @@ export function moduleRole(user: SessionUser): RoleDef {
   }
   if(canFinance(user)){
     const item={page:"finance",caption:"Finance"};
-    areas.push({caption:"Finance",items:[item,...(canCashbook(user)?[{page:"cashbook",caption:"Cashbook"}]:[])]});
+    areas.push({caption:"Finance",items:[item,...(canCashbook(user)?[{page:"cashbook",caption:"Cashbook"}]:[]),
+      ...(canCashflow(user)?[{page:"cashflow",caption:"Cash flow"}]:[]),...(canDeposits(user)?[{page:"deposits",caption:"Deposits"}]:[])]});
     actions.push(item);
   }
   if(admin.items.length) areas.push(admin);

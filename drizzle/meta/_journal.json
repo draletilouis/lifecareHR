@@ -162,6 +162,13 @@
       "when": 1797847932892,
       "tag": "0022_services_returns_expenses",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797850820385,
+      "tag": "0023_deposits_cashflow",
+      "breakpoints": true
     }
   ]
 }

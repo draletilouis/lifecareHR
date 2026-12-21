@@ -94,6 +94,7 @@ export async function seedTenant(db: Db, opts: { admin?: { email: string; passwo
     { code: "SERVICE", description: "Services", prefix: "SV-", digits: 4 },
     { code: "SRET", description: "Sales returns", prefix: "SR-", digits: 5, yearly: true },
     { code: "EXPENSE", description: "Expense claims", prefix: "EX-", digits: 5, yearly: true },
+    { code: "DEPOSIT", description: "Deposits", prefix: "DP-", digits: 5, yearly: true },
     { code: "EMP", description: "Employees", prefix: "EMP-", digits: 4 },
     { code: "VEN", description: "Vendors", prefix: "VEN-", digits: 4 },
     { code: "CTR", description: "Contracts", prefix: "CTR-", digits: 4, yearly: true },
