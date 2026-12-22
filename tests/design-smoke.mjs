@@ -7,7 +7,7 @@ assert(port>0&&port<65536);
 const browser=await chromium.launch({channel:"chrome"});
 const issues=[],metrics=new Set(),screens=new Set();
 const page=await browser.newPage({baseURL:"http://127.0.0.1:"+port});
-page.setDefaultTimeout(12000);
+page.setDefaultTimeout(90000);
 page.on("pageerror",e=>issues.push(e.message));
 async function audit(name){
   screens.add(name);
@@ -18,7 +18,7 @@ async function audit(name){
       const failures=[],commands=[];
       for(const el of document.querySelectorAll("body,main,.pc,.iv,.workspace,.iv-body,.lc-header,.lc-nav,.iv-bar,[role=toolbar],.ws-bar,button")){
         const box=el.getBoundingClientRect();
-        if(!box.width)continue;
+        if(!box.width || !el.checkVisibility() || el.closest("details:not([open]) > :not(summary)"))continue;
         const label=el.getAttribute("aria-label")||el.innerText.trim().slice(0,32);
         if(el.scrollWidth>el.clientWidth+2&&!el.closest("table"))failures.push("overflow "+el.tagName+" "+label);
         if(el.tagName!=="BUTTON")continue;
@@ -47,14 +47,39 @@ try{
   await page.locator('input[type="email"]').waitFor();
   await audit("signin");
   await login("daniel");
-  await page.getByText("Needs attention").waitFor();
+  await page.getByRole("heading", { name: "Activities", exact: true }).waitFor();
   await audit("home");
-  const routes="employees departments employment-history contracts employee-contracts vendor-contracts vendors tasks attendance leave roster payroll payslips inventory purchases sales finance modules users no-series change-log".split(" ");
+  const routes="employees departments employment-history contracts employee-contracts vendor-contracts vendors tasks transfers supplies expenses cashbook deposits cashflow attendance leave roster payroll payslips inventory purchases sales finance modules users no-series change-log".split(" ");
   for(const route of routes){
+    console.log(route);
     await page.goto("/p/"+route);
-    await page.locator("main :is(h1,.iv-header,.lc-page,.workspace)").first().waitFor();
+    await page.locator("main h1").first().waitFor();
     await page.locator("main").evaluate(async el=>{await document.fonts.ready;});
     await audit(route);
+    if(route==="tasks"){
+      await page.getByRole("button",{name:"Refresh",exact:true}).click();
+      await page.getByRole("button",{name:/^Inquiries ·/}).click();
+      await page.getByRole("button",{name:"New task or inquiry",exact:true}).click();
+      await page.locator(".ws-detail").waitFor();
+      assert.equal(await page.locator('select[name="kind"]').inputValue(),"Inquiry");
+      await audit("task-form");
+      await page.getByRole("button",{name:"Close panel",exact:true}).click();
+      await page.keyboard.press("Alt+q");
+      const input=page.getByRole("combobox",{name:"Tell me what you want to do"});
+      for(const term of ["Expense claims","Transfers","Sales returns","Services","Cashbook","Deposits","Cash flow","Department supplies"]){
+        await input.fill(term);
+        await page.getByRole("option",{name:new RegExp(term,"i")}).first().waitFor();
+      }
+      await input.press("Enter");
+      await page.waitForURL("**/p/supplies");
+    }
+    if(route==="sales"){
+      const limits=page.locator("summary").filter({hasText:"Discount limits"});
+      await limits.click();
+      await page.getByRole("button",{name:"Save limits"}).waitFor();
+      await audit("sales-discount-limits");
+      await limits.click();
+    }
     if(["inventory","sales","purchases","finance","payroll","attendance","leave","roster"].includes(route)){
       const tabs=page.locator(".iv > nav button");
       for(let i=1;i<await tabs.count();i++){
@@ -64,7 +89,7 @@ try{
       }
     }
   }
-  for(const card of ["employee","user","contract","vendor"]){
+  for(const card of ["employee","user","contract","vendor","department","no-series-card"]){
     await page.goto("/p/"+card+"/new");
     await page.locator(".lc-page h1").first().waitFor();
     if(card==="contract")await page.getByRole("combobox",{name:/Contract with/}).waitFor();

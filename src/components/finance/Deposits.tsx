@@ -43,7 +43,7 @@ export function Deposits() {
     [d.no, d.party, d.side, d.reference, d.note, ...d.applications.map(a => a.no)].join(" ").toLowerCase().includes(search.toLowerCase()));
   const act: Act = body => mutation.mutate(body, { onSuccess: ({ id }) => select(id) });
   const deposit = data.deposits.find(d => d.id === selected);
-  return <Shell title="Deposits" filters={Object.keys(filters)} view={view} setView={setView} search={search} setSearch={setSearch}
+  return <Shell refresh={() => void query.refetch()} title="Deposits" filters={Object.keys(filters)} view={view} setView={setView} search={search} setSearch={setSearch}
     counts={Object.fromEntries(Object.entries(filters).map(([k, f]) => [k, data.deposits.filter(f).length]))}
     onNew={data.managed.length ? () => { mutation.reset(); select("new"); } : undefined} newLabel="New deposit" selected={selected} close={() => select("")}
     panel={selected === "new" ? <NewDeposit data={data} act={act} busy={mutation.isPending} error={mutation.error?.message}/> :

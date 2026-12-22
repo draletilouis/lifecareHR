@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@fluentui/react-components";
 import { useUser } from "../AppShell";
+import { ActionBar } from "../ActionBar";
+import { ArrowClockwise20Regular, Add20Regular } from "@fluentui/react-icons";
 import { Table } from "../Supplies";
 import { request } from "@/lib/api";
 import { controlled, funds, taxAccounts } from "@/shared/finance";
@@ -54,8 +56,14 @@ export function Cashbook() {
     data.accounts.filter(a => ["Income", "Liability", "Equity"].includes(a.kind) && !controlled.includes(a.code) && !taxAccounts.includes(a.code));
   return <div className="workspace">
     <div className="ws-bar"><h1>Cashbook</h1>
-      {write && (Object.keys(forms) as Kind[]).map(k => <Button key={k} appearance={k === "Receipt" ? "primary" : undefined}
-        onClick={() => { mutation.reset(); setForm(k); }}>{forms[k].title}</Button>)}</div>
+      <ActionBar label="Cashbook actions" groups={[[
+        ...(write ? (Object.keys(forms) as Kind[]).map(k => ({
+          key: k, caption: forms[k].title, icon: <Add20Regular/>, primary: k === "Receipt",
+          onClick: () => {mutation.reset(); setForm(k);}
+        })) : []),
+        {key:"refresh", caption:"Refresh", icon:<ArrowClockwise20Regular/>, onClick:()=>void query.refetch()}
+      ]]}/>
+    </div>
     <div className="cb-funds" role="group" aria-label="Cash and bank accounts">
       {funds.map(code => <button key={code} aria-pressed={fund === code} onClick={() => setFund(code)}>
         <small>{code}</small><strong>{name(code)}</strong><span>UGX {ugx(balance(code))}</span></button>)}
@@ -65,6 +73,7 @@ export function Cashbook() {
         <div className="ws-bar ws-filters">
           <label>From<input type="date" value={from} onChange={e => setFrom(e.target.value)}/></label>
           <label>Through<input type="date" value={to} onChange={e => setTo(e.target.value)}/></label>
+          {(from || to) && <Button appearance="subtle" onClick={()=>{setFrom("");setTo("");}}>Clear filters</Button>}
           <small>Opening UGX {ugx(from ? balance(fund, prevDay(from)) : 0)} · Closing UGX {ugx(balance(fund, to || "9999-12-31"))}</small>
         </div>
         {!lines.length ? <p>No movements on {name(fund)} yet.</p> :

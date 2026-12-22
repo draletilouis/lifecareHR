@@ -40,8 +40,17 @@ try {
   await purchases.getByRole("button",{name:"Add",exact:true}).click();
   await button("Confirm").click();
   await purchases.getByText("Enabled",{exact:true}).waitFor();
+  // A module can only be removed once the modules that depend on it are off.
+  const setModule=async(name,action,status)=>{
+    const item=page.locator(".pc-row").filter({has:text(name)}).first();
+    await item.getByRole("button",{name:action,exact:true}).click();
+    await button("Confirm").click();
+    await item.getByText(status,{exact:true}).waitFor();
+  };
   const sales=page.locator(".pc-row").filter({has:text("Sales")}).first();
   await sales.getByText("Enabled",{exact:true}).waitFor();
+  assert(await sales.getByRole("button",{name:"Remove",exact:true}).isDisabled());
+  await setModule("Services","Remove","Restricted");
   await sales.getByRole("button",{name:"Remove",exact:true}).click();
   await button("Confirm").click();
   await sales.getByText("Restricted",{exact:true}).waitFor();
@@ -51,8 +60,11 @@ try {
   await sales.getByRole("button",{name:"Add",exact:true}).click();
   await button("Confirm").click();
   await sales.getByText("Enabled",{exact:true}).waitFor();
+  await setModule("Services","Add","Enabled");
   const finance=page.locator(".pc-row").filter({has:text("Finance")}).first();
   await finance.getByText("Enabled",{exact:true}).waitFor();
+  await setModule("Cash flow","Remove","Restricted");
+  await setModule("Cashbook","Remove","Restricted");
   await finance.getByRole("button",{name:"Remove",exact:true}).click();
   await button("Confirm").click();
   await finance.getByText("Restricted",{exact:true}).waitFor();
@@ -62,6 +74,8 @@ try {
   await finance.getByRole("button",{name:"Add",exact:true}).click();
   await button("Confirm").click();
   await finance.getByText("Enabled",{exact:true}).waitFor();
+  await setModule("Cashbook","Add","Enabled");
+  await setModule("Cash flow","Add","Enabled");
   const tax=page.locator(".pc-row").filter({has:text("Tax management")}).first();
   await tax.getByText("Enabled",{exact:true}).waitFor();
   await tax.getByRole("button",{name:"Remove",exact:true}).click();

@@ -70,12 +70,12 @@ const useStyles = makeStyles({
   content: { flexGrow: 1, minWidth: 0, overflowY: "auto", backgroundColor: tokens.colorNeutralBackground1 },
   head: { padding: "12px 24px 8px", borderBottom: `1px solid ${tokens.colorNeutralStroke2}`, position: "sticky", top: 0, backgroundColor: tokens.colorNeutralBackground1, zIndex: 2 },
   crumb: { display: "flex", alignItems: "center", gap: "8px", color: tokens.colorNeutralForeground3, fontSize: tokens.fontSizeBase200 },
-  titleRow: { display: "flex", alignItems: "center", gap: "16px", margin: "2px 0 6px" },
+  titleRow: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "16px", margin: "2px 0 6px" },
   title: { fontSize: tokens.fontSizeBase600, fontWeight: tokens.fontWeightSemibold },
   status: { display: "flex", alignItems: "center", gap: "4px", marginLeft: "auto", fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3 },
   body: { padding: "8px 24px 32px", maxWidth: "1100px" },
-  tabHead: { display: "flex", alignItems: "baseline", gap: "16px", width: "100%" },
-  tabTitle: { fontWeight: tokens.fontWeightSemibold, fontSize: tokens.fontSizeBase400 },
+  tabHead: { display: "flex", minWidth: 0, alignItems: "baseline", gap: "16px", width: "100%" },
+  tabTitle: { fontWeight: tokens.fontWeightSemibold, flexShrink: 0, maxWidth: "100%" },
   preview: { color: tokens.colorNeutralForeground3, fontSize: tokens.fontSizeBase200, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   grid: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(380px, 100%), 1fr))", gap: "12px 40px", padding: "8px 0 16px" },
   center: { padding: "48px", textAlign: "center" },
@@ -282,7 +282,7 @@ export function CardPage({ page, id, presets = {} }: { page: CardPageDef; id: st
   }));
 
   return (
-    <div className={`${s.root} lc-page`}>
+    <div className={`${s.root} lc-page lc-card`}>
       <section className={s.content} inert={compact && showFactBox}>
         <div className={s.head}>
           <div className={s.crumb}>
@@ -351,13 +351,17 @@ export function CardPage({ page, id, presets = {} }: { page: CardPageDef; id: st
               ],
               [
                 {
-                  key: "changes",
+                  key: "changes", menu: "Related",
                   caption: "Change log",
                   icon: <History20Regular />,
                   onClick: () => canLeaveCard() && router.push(`/p/change-log?${new URLSearchParams({ "f.tableId": table.id, "f.recordId": id })}`),
                   hidden: isNew || !accessTo(user.role, "changeLog"),
                 },
-                { key: "factbox", caption: "Details", icon: <PanelRight20Regular />, onClick: () => setShowFactBox(true), hidden: isNew || showFactBox || !page.factboxes?.length },
+                { key: "expand", caption: "Expand all", menu: "More", hidden: visibleGroups.length < 2,
+                  onClick: () => setOpenTabs(visibleGroups.map(g => g.caption)) },
+                { key: "collapse", caption: "Collapse all", menu: "More", hidden: visibleGroups.length < 2,
+                  onClick: () => setOpenTabs([]) },
+                { key: "factbox", caption: "Details", icon: <PanelRight20Regular />, pressed: showFactBox, onClick: () => setShowFactBox(!showFactBox), hidden: isNew || !page.factboxes?.length },
               ],
             ]}
           />

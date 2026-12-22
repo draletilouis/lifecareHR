@@ -68,7 +68,7 @@ export function Editor({data,doc,save,open,manager}:Props&{doc?:Sale}){
   }}>
     <div className="iv-bar iv-save"><h2>{doc?"Edit "+doc.no:quote?"New sales quote":"New sale"}</h2>
       <button className="iv-primary">{quote?"Save quote":"Save draft"}</button></div>
-    <fieldset><legend>General</legend>
+    <details open className="iv-tab"><summary>General</summary><fieldset aria-label="General">
       <label>Customer<select value={customerId} onChange={e=>{
         customer(e.target.value);changePriceList(!!clients.find(c=>c.id===e.target.value)?.wholesale);
       }}><option value="">Walk-in</option>{clients.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
@@ -76,9 +76,10 @@ export function Editor({data,doc,save,open,manager}:Props&{doc?:Sale}){
       <label>Price list<select value={wholesale?"Wholesale":"Retail"} onChange={e=>changePriceList(e.target.value==="Wholesale")}><option>Retail</option><option>Wholesale</option></select></label>
       <label>Document type<select value={quote?"Quote":"Order"} onChange={e=>setQuote(e.target.value==="Quote")}><option>Order</option><option>Quote</option></select></label>
       {tax?.registered&&<label className="iv-check"><input type="checkbox" checked={inclusive} onChange={e=>include(e.target.checked)}/>Prices include VAT</label>}
-    </fieldset>
+    </fieldset></details>
     {client&&<p>Outstanding UGX {amount(debt)} · Credit available UGX {amount(Math.max(0,client.creditLimit-debt))} · {client.terms} days to pay</p>}
-    <div className="iv-bar"><h3>Lines</h3>
+    <details open className="iv-tab sl-lines"><summary>Lines · {lines.length}</summary>
+    <div className="iv-bar">
       <input placeholder="Scan barcode or enter SKU" aria-label="Scan barcode or enter SKU" value={scan} onChange={e=>code(e.target.value)}
         onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();scanItem();}}}/>
       <button type="button" data-edit onClick={scanItem}>Add by code</button>
@@ -122,10 +123,15 @@ export function Editor({data,doc,save,open,manager}:Props&{doc?:Sale}){
         </div>
       </div>;
     })}</div>
+    </details>
     {limit.excessive?<p role="alert">A discount of {Math.round(limit.worst*10)/10}% is above the {data.config.overrideCap}% maximum. Reduce it to save.</p>:
       limit.needsOverride&&(manager?<label className="sl-override">Reason for discount above {data.config.discountCap}%<input required maxLength={250} value={reason} onChange={e=>explain(e.target.value)}/></label>:
       <p role="alert">Discounts above {data.config.discountCap}% need a manager. Ask a manager to save this sale.</p>)}
-    {totals?<p className="sl-total">Net {amount(totals.net)} · VAT {amount(totals.vat)} · <strong>Total UGX {amount(totals.gross)}</strong></p>:<p role="alert">Check prices, discounts and quantities.</p>}
+    {totals?<dl className="iv-totals sl-summary" aria-label="Sales totals">
+      <div><dt>Net (UGX)</dt><dd>{amount(totals.net)}</dd></div>
+      <div><dt>VAT (UGX)</dt><dd>{amount(totals.vat)}</dd></div>
+      <div><dt>Total (UGX)</dt><dd>{amount(totals.gross)}</dd></div>
+    </dl>:<p role="alert">Check prices, discounts and quantities.</p>}
     <details className="iv-tab"><summary>Reference &amp; notes</summary><fieldset>
       <label>Customer reference<input name="reference" maxLength={100} defaultValue={doc?.reference}/></label>
       <label>Notes<textarea name="notes" rows={2} maxLength={1000} defaultValue={doc?.notes}/></label>

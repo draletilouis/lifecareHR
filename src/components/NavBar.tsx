@@ -2,24 +2,18 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Popover, PopoverSurface, PopoverTrigger } from "@fluentui/react-components";
+import { Popover, PopoverSurface, PopoverTrigger, useArrowNavigationGroup } from "@fluentui/react-components";
 import {
-  Add16Regular, Apps20Regular, Building16Regular, ChevronDown16Regular,
-  Dismiss20Regular, DocumentText16Regular, History16Regular, Home20Regular,
-  People16Regular, PeopleTeam20Regular,
+  Add16Regular, Apps20Regular, ChevronDown16Regular, Dismiss20Regular, Home20Regular,
 } from "@fluentui/react-icons";
 import { canInsert, navHref, newRecordHref, pages, tables, type NavItem, type RoleDef } from "@/shared/meta";
 import "./navigation.css";
 
-type Entry = { caption: string; href: string; icon: React.ReactNode };
+type Entry = { caption: string; href: string; icon?: React.ReactNode };
 type Group = { title: string; items: Entry[] };
 
 function entry(item: NavItem): Entry {
-  const icon = item.page === "employees" || item.page === "users" ? <People16Regular />
-    : item.page === "departments" ? <Building16Regular />
-    : ["change-log", "employment-history"].includes(item.page) ? <History16Regular />
-    : <DocumentText16Regular />;
-  return { caption: item.caption, href: navHref(item), icon };
+  return { caption: item.caption, href: navHref(item) };
 }
 
 function unique(items: Entry[]) {
@@ -37,8 +31,10 @@ function groupsFor(role: RoleDef) {
         actions.push({ caption: page.newCaption ?? "New " + table.caption.toLowerCase(), href: newRecordHref(page), icon: <Add16Regular /> });
       }
     }
+    const time = (item: NavItem) => area.caption === "People" && ["attendance", "leave", "roster", "payroll"].includes(item.page);
     const groups: Group[] = [
-      { title: "Records", items: area.items.map(entry) },
+      { title: "Records", items: area.items.filter(item => !time(item)).map(entry) },
+      { title: "Time & payroll", items: area.items.filter(time).map(entry) },
       { title: "Actions", items: actions },
       { title: "Setup", items: (area.setup ?? []).map(entry) },
       { title: "Reports", items: (area.reports ?? []).map(entry) },
@@ -48,6 +44,7 @@ function groupsFor(role: RoleDef) {
 }
 
 export function NavBar({ role }: { role: RoleDef }) {
+  const navigation = useArrowNavigationGroup({ axis: "grid", tabbable: true });
   const pathname = usePathname();
   const params = useSearchParams();
   const [open, setOpen] = useState("");
@@ -64,6 +61,12 @@ export function NavBar({ role }: { role: RoleDef }) {
 
   function dropdown(title: string, groups: Group[], className = "") {
     const explorer = title === "All menus";
+    const columns: Group[][] = [];
+    for (const group of groups) {
+      const last = columns.at(-1);
+      if (!explorer && group.title === "Reports" && last?.[0].title === "Setup") last.push(group);
+      else columns.push([group]);
+    }
     return (
       <Popover key={title} open={open === title} positioning={explorer ? "below-end" : "below-start"}
         onOpenChange={(_, data) => setOpen(previous => data.open ? title : previous === title ? "" : previous)}>
@@ -74,13 +77,14 @@ export function NavBar({ role }: { role: RoleDef }) {
             {explorer ? <><Apps20Regular /><span>All menus</span></> : <>{title}<ChevronDown16Regular /></>}
           </button>
         </PopoverTrigger>
-        <PopoverSurface className="lc-flyout" aria-label={title} style={{ "--columns": Math.min(3, groups.length) } as React.CSSProperties}>
+        <PopoverSurface className="lc-flyout" aria-label={title} style={{ "--columns": Math.min(explorer ? 3 : 4, columns.length) } as React.CSSProperties}>
           <div className="lc-flyout-title">
-            {title === "People" ? <PeopleTeam20Regular /> : <Apps20Regular />}{title}
+            {title}
             <button type="button" aria-label="Close menu" onClick={() => setOpen("")}><Dismiss20Regular /></button>
           </div>
-          <div className="lc-nav-groups">
-            {groups.map(group => (
+          <div className="lc-nav-groups" data-columns={columns.length} {...navigation}>
+            {columns.map(column => <div className="lc-nav-column" key={column[0].title}>
+              {column.map(group => (
               <section key={group.title}>
                 {group.title !== title && <h3>{group.title}</h3>}
                 {group.items.map(item => (
@@ -90,7 +94,8 @@ export function NavBar({ role }: { role: RoleDef }) {
                   </Link>
                 ))}
               </section>
-            ))}
+              ))}
+            </div>)}
           </div>
         </PopoverSurface>
       </Popover>

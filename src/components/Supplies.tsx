@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import { Add20Regular, Delete20Regular } from "@fluentui/react-icons";
 import { Button } from "@fluentui/react-components";
-import { ActionBar } from "./ActionBar";
+import { RegisterHeader } from "./RegisterHeader";
 import { useUser } from "./AppShell";
 import { request } from "@/lib/api";
 import type { readSupplies, readTransfers } from "@/server/supplies";
@@ -54,17 +54,13 @@ function readLines(form: FormData) {
   return lines;
 }
 
-export function Shell({ title, filters, view, setView, counts, onNew, newLabel, children, selected, close, panel, search, setSearch }: {
-  title: string; filters: string[]; view: string; setView: (v: string) => void; counts: Record<string, number>; onNew?: () => void; newLabel: string;
+export function Shell({ title, refresh, filters, view, setView, counts, onNew, newLabel, children, selected, close, panel, search, setSearch }: {
+  title: string; refresh: () => void; filters: string[]; view: string; setView: (v: string) => void; counts: Record<string, number>; onNew?: () => void; newLabel: string;
   children: ReactNode; selected: string; close: () => void; panel: ReactNode; search: string; setSearch: (s: string) => void;
 }) {
   return <div className="workspace">
-    <div className="ws-bar"><h1>{title}</h1>
-      {onNew && <ActionBar label={title + " actions"} groups={[[{ key: "new", caption: newLabel, primary: true, icon: <Add20Regular/>, onClick: onNew }]]}/>}</div>
-    <div className="ws-bar ws-filters" role="group" aria-label={title + " filters"}>
-      {filters.map(f => <button key={f} aria-pressed={view === f} onClick={() => setView(f)}>{f} · {counts[f] ?? 0}</button>)}
-      <input type="search" placeholder="Search" aria-label={"Search " + title} value={search} onChange={e => setSearch(e.target.value)}/>
-    </div>
+    <RegisterHeader title={title} refresh={refresh} search={search} setSearch={setSearch} onNew={onNew} newLabel={newLabel}
+      filters={filters} counts={counts} view={view} setView={setView} />
     <div className={selected ? "ws-split" : ""}>
       <section className="ws-panel ws-list">{children}</section>
       {selected && <aside className="ws-panel ws-detail">
@@ -117,7 +113,7 @@ export function Transfers() {
   const operator = ["manager", "operator"].includes(data.role);
   const act: Act = body => mutation.mutate(body, { onSuccess: ({ id }) => select(id) });
   const order = data.orders.find(o => o.id === selected);
-  return <Shell title="Transfers" filters={Object.keys(filters)} view={view} setView={setView} search={search} setSearch={setSearch}
+  return <Shell refresh={() => void query.refetch()} title="Transfers" filters={Object.keys(filters)} view={view} setView={setView} search={search} setSearch={setSearch}
     counts={Object.fromEntries(Object.entries(filters).map(([k, f]) => [k, data.orders.filter(f).length]))}
     onNew={operator ? () => { mutation.reset(); select("new"); } : undefined} newLabel="New transfer" selected={selected} close={() => select("")}
     panel={selected === "new" ? <form onSubmit={e => {
@@ -217,7 +213,7 @@ export function Supplies() {
   const act: Act = body => mutation.mutate(body, { onSuccess: ({ id }) => select(id) });
   const req = data.requisitions.find(r => r.id === selected);
   const choices = data.departments.filter(d => !d.blocked && (store || user.role === "admin" || d.code === user.departmentCode));
-  return <Shell title="Department supplies" filters={views} view={view} setView={v => { setView(v); select(""); }} search={search} setSearch={setSearch}
+  return <Shell refresh={() => void query.refetch()} title="Department supplies" filters={views} view={view} setView={v => { setView(v); select(""); }} search={search} setSearch={setSearch}
     counts={{ ...Object.fromEntries(Object.entries(filters).map(([k, f]) => [k, data.requisitions.filter(f).length])), Consumption: data.consumption.length }}
     onNew={choices.length ? () => { mutation.reset(); select("new"); } : undefined} newLabel="New requisition" selected={selected} close={() => select("")}
     panel={selected === "new" ? <form onSubmit={e => {

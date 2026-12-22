@@ -18,10 +18,10 @@ const useStyles = makeStyles({
     padding: "12px 16px",
   },
   paneHead: { display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "4px" },
-  box: { padding: "10px 0", borderBottom: `1px solid ${tokens.colorNeutralStroke3}` },
+  box: { padding: "16px 0", overflowWrap: "anywhere", borderBottom: `1px solid ${tokens.colorNeutralStroke3}` },
   title: { fontWeight: tokens.fontWeightSemibold, display: "block", marginBottom: "8px" },
-  row: { display: "flex", justifyContent: "space-between", gap: "8px", padding: "2px 0", fontSize: tokens.fontSizeBase200 },
-  label: { color: tokens.colorNeutralForeground3 },
+  row: { display: "flex", overflowWrap:"anywhere", justifyContent: "space-between", gap: "8px", padding: "4px 0", fontSize: tokens.fontSizeBase300 },
+  label: { color: tokens.colorNeutralForeground3, flexShrink: 0 },
   entry: { fontSize: tokens.fontSizeBase200, padding: "4px 0", borderBottom: `1px dashed ${tokens.colorNeutralStroke3}` },
   muted: { color: tokens.colorNeutralForeground3, fontSize: tokens.fontSizeBase200 },
   link: { color: tokens.colorBrandForeground1, fontSize: tokens.fontSizeBase200 },
@@ -84,6 +84,30 @@ function ChangeLog({ table, row }: { table: TableDef; row: Row }) {
       )}
     </div>
   );
+}
+
+function EmployeeDetails({ row }: { row: Row }) {
+  const s = useStyles();
+  const user = useUser();
+  const email = String(row.workEmail ?? "");
+  const phone = String(row.workPhone ?? "");
+  return <>
+    <div className={s.box}>
+      <Text size={500} className={s.title}>{String(row.fullName || row.no)}</Text>
+      {String(row.no)}
+    </div>
+    <div className={s.box}>
+      <Text className={s.title}>Employment history</Text>
+      <div className={s.row}><span className={s.label}>Job title</span><span>{String(row.jobTitle || "—")}</span></div>
+      <div className={s.row}><span className={s.label}>Department</span><span>{String(row.departmentCode || "—")}</span></div>
+      {accessTo(user.role, "employmentHistory") && <Link className={s.link} href={"/p/employment-history?" + new URLSearchParams({"f.employeeNo": String(row.no)})}>View history</Link>}
+    </div>
+    {(email || phone) && <div className={s.box}>
+      <Text className={s.title}>Contact</Text>
+      {email && <div className={s.row}><span className={s.label}>Work email</span><a href={"mailto:" + email}>{email}</a></div>}
+      {phone && <div className={s.row}><span className={s.label}>Work phone</span><a href={"tel:" + phone.replace(/\s/g, "")}>{phone}</a></div>}
+    </div>}
+  </>;
 }
 
 function EmploymentHistory({ row }: { row: Row }) {
@@ -256,16 +280,19 @@ export function FactBoxPane({
   table,
   row,
   kinds,
+  list = false,
   onClose,
 }: {
   table: TableDef;
   row: Row | undefined;
   kinds: FactBoxKind[];
+  list?: boolean;
   onClose: () => void;
 }) {
   const s = useStyles();
   const user = useUser();
   const own = isOwnRecord(user, table, row);
+  const employeeList = list && table.id === "employees";
   const visible = kinds.filter((k) =>
     k === "changeLog"
       ? accessTo(user.role, "changeLog")
@@ -286,12 +313,13 @@ export function FactBoxPane({
         <Button appearance="subtle" size="small" icon={<PanelRightContract20Regular />} aria-label="Hide FactBox pane" onClick={onClose} />
       </div>
       {!row && <Text className={s.muted}>Select a line to see its details.</Text>}
+      {row && employeeList && <EmployeeDetails row={row} />}
       {row &&
         visible.map((k) =>
           k === "recordDetails" ? (
             <RecordDetails key={k} table={table} row={row} />
           ) : k === "employmentHistory" ? (
-            <EmploymentHistory key={k} row={row} />
+            !employeeList && <EmploymentHistory key={k} row={row} />
           ) : k === "attachments" ? (
             <Attachments key={`${k}-${row.id}`} table={table} row={row} />
           ) : k === "partyContracts" ? (

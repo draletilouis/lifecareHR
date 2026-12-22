@@ -5,10 +5,10 @@ import type { FieldDef } from "@/shared/meta";
 
 type View = { name: string; query: string };
 type Preferences = { views: View[]; hidden: string[]; widths: Record<string, number> };
-const defaults: Preferences = { views: [], hidden: [], widths: {} };
 
-export function usePreferences(key: string) {
-  const [prefs, setPrefs] = useState(defaults);
+
+export function usePreferences(key: string, defaultHidden: string[] = []) {
+  const [prefs, setPrefs] = useState<Preferences>({views: [], hidden: defaultHidden, widths: {}});
   const [warning, setWarning] = useState("");
   useEffect(() => {
     try {
@@ -21,7 +21,7 @@ export function usePreferences(key: string) {
     try { localStorage.setItem(key, JSON.stringify(next)); }
     catch { setWarning("Changes will last only until you leave this page."); }
   }
-  return { prefs, save, warning };
+  return { prefs, save, warning, defaultHidden };
 }
 
 export function ListPreferences({ settings, fields, primary, query, apply, close }: {
@@ -66,7 +66,7 @@ export function ListPreferences({ settings, fields, primary, query, apply, close
           </div>)}
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => { setHidden([]); setWidths({}); }}>Reset columns</Button>
+          <Button onClick={() => { setHidden(settings.defaultHidden); setWidths({}); }}>Reset columns</Button>
           <Button onClick={close}>Close</Button>
           <Button appearance="primary" onClick={() => {
             save({ ...prefs, hidden, widths: Object.fromEntries(Object.entries(widths).map(([k,v]) => [k, Math.max(80, Math.min(600, v))])) });

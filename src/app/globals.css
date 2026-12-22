@@ -12,24 +12,7 @@ body {
   box-sizing: border-box;
 }
 
-.lc-dashboard {
-  display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(340px, 1fr);
-  gap: clamp(28px, 5vw, 88px);
-}
-.lc-dashboard > div:empty { display: none; }
-.lc-attention {
-  align-self: start;
-  margin-top: 24px;
-  border-top:1px solid #d7e1ec;
-  padding: 16px 20px;
-  background: white;
-
-}
-.lc-attention h2 { font-size: 20px; margin: 0 0 18px; color: #1A3862; }
-.lc-attention section + section { margin-top: 18px; }
-.lc-attention p { color: #5b6b80; font-size: 13px; margin: 8px 0; }
-.lc-group, .lc-task, .lc-view {
+.lc-view {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -39,13 +22,7 @@ body {
   color: #1A3862;
   border-bottom: 1px solid #e3e8ef;
 }
-.lc-group { font-weight: 600; }
-.lc-task strong { color: #1d2733; font-weight: 600; overflow-wrap: anywhere; }
-.lc-task small { display: block; color: #5b6b80; }
-.lc-task time { font-size: 13px; color: #3b4757; white-space: nowrap; }
-.lc-group:hover, .lc-task:hover { background: #EEF3FA; }
-.lc-group [data-deadline="past"], .lc-unsaved { color: #a52d38; }
-.lc-group [data-deadline="next30"] { color: #8b5107; }
+.lc-unsaved { color: #a52d38; }
 .lc-status { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 4px; padding: 1px 6px; background: #edf1f5; }
 .lc-status[data-state="active"] { background: #d9f3ed; color: #065f55; }
 .lc-status[data-state="suspended"], .lc-status[data-state="draft"] { background: #fff1cc; color: #754400; }
@@ -69,9 +46,6 @@ body {
   .lc-page > aside[aria-label="Filter pane"] { left: 0; right: auto; }
   .lc-page > section[inert] { opacity: .55; }
 }
-@media (max-width: 900px) {
-  .lc-dashboard { display: block; }
-}
 @media (max-width: 600px) {
   .lc-page > section > div:first-child { padding: 10px 12px 6px; }
   .lc-page > section > div:nth-child(2):not([tabindex]) { padding-inline: 8px; }
@@ -82,5 +56,4 @@ body {
   .lc-page .fui-AccordionPanel { margin-inline: 6px; }
   .lc-page .fui-Field { min-width: 0; }
   .lc-page .fui-Input input { min-width: 0; }
-  .lc-attention { padding: 14px; }
 }

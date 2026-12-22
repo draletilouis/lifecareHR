@@ -51,7 +51,8 @@ try {
   }
   await button("Sample Community Clinic").waitFor();
   await checkWidth("sales-list");
-  await button("New customer").click();
+  await page.getByRole("toolbar").getByRole("button", { name: "Actions", exact:true }).click();
+  await page.getByRole("menuitem", { name: "New customer", exact:true }).click();
   await page.getByLabel("Customer name").fill("QA Clinic");
   await page.getByLabel("Credit limit (UGX)").fill("25000");
   await button("Create customer").click();
@@ -63,7 +64,7 @@ try {
   await page.getByLabel("Unit price",{exact:true}).fill("11000");
   await page.getByLabel("Discount per unit").fill("1000");
   await page.getByLabel("VAT treatment").selectOption("VAT-STD");
-  await page.getByText("Total UGX 23,600").waitFor();
+  await page.getByLabel("Sales totals").locator("div").filter({hasText:"Total (UGX)"}).getByText("23,600",{exact:true}).waitFor();
   await checkWidth("sales-editor");
   await button("Save quote").click();
   await button("Convert to order").click();
@@ -88,7 +89,7 @@ try {
   await page.getByRole("table",{name:"Posted entries"}).getByText("-2",{exact:true}).waitFor();
   assert.equal(await button("Reverse").count(),0);
   await page.getByRole("link",{name:"Open sales invoice"}).click();
-  await button("Credit & restock").click();
+  await button("Credit entire invoice").click();
   await page.getByLabel("Return reason").fill("Returned");
   await page.getByLabel(/All items have been returned/).check();
   await page.getByLabel(/Payments have been refunded/).check();
@@ -99,7 +100,9 @@ try {
   await tax.getByText("-3,600",{exact:true}).waitFor();
   await tax.getByText("3,600",{exact:true}).waitFor();
   await checkWidth("sales-register");
-  const file=page.waitForEvent("download");await button("Export CSV").click();
+  const file=page.waitForEvent("download");
+  await page.getByRole("toolbar").getByRole("button", { name: "Reports", exact:true }).click();
+  await page.getByRole("menuitem", { name: "Export CSV", exact:true }).click();
   assert.equal((await file).suggestedFilename(),"sales-tax.csv");
   assert.deepEqual(errors,[]);
   console.log("Passed sales quote, order, payment, journal, credit, tax export and mobile checks.");

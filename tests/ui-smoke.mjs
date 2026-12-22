@@ -19,7 +19,13 @@ try {
   await page.locator('input[type="email"]').fill("daniel@example.test");
   await page.locator('input[type="password"]').fill("Lifecare-demo-2026");
   await button("Sign in").click();
-  await page.getByText("Needs attention").waitFor();
+  await page.getByRole("heading", { name: "Activities", exact: true }).waitFor();
+  const activities = page.getByRole("heading", {name: "Activities", exact: true}).locator("xpath=../..");
+  const expired = activities.getByRole("link", {name: /Expired contracts/});
+  assert.equal(await expired.getAttribute("href"), "/p/contracts?f.status=active&f.endDate=past");
+  assert.equal(await expired.evaluate(el => getComputedStyle(el).backgroundColor), "rgb(26, 56, 98)");
+  assert.equal(await activities.getByRole("link").count(), 7);
+  await page.getByRole("table", {name:"Contracts requiring attention"}).waitFor();
   const panel = page.locator(".lc-flyout:visible");
   for (const width of [1366, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 844 });
@@ -55,7 +61,8 @@ try {
   }
   await page.setViewportSize({ width: 1366, height: 768 });
   console.log("Passed desktop, tablet and mobile navigation.");
-  await page.getByText("New employee", { exact: true }).click();
+  await button("New").click();
+  await page.getByRole("menuitem", { name: "New employee", exact: true }).click();
   const first = page.getByLabel(/First name/).first();
   await first.click();
   await first.fill("Incomplete");
@@ -69,7 +76,9 @@ try {
   await page.goto("/p/contracts?f.status=active");
   await rows.first().waitFor();
   await button("View").waitFor();
-  assert(await button("Delete").isDisabled());
+  await button("Actions").click();
+  assert(await page.getByRole("menuitem", { name: /^Delete/ }).isDisabled());
+  await page.keyboard.press("Escape");
   await page.getByLabel("Contracts lines").press("Control+Delete");
   assert.equal(await page.getByRole("dialog").count(), 0);
 
@@ -92,6 +101,10 @@ try {
     const pattern = "**/api/t/departments?*";
     await page.route(pattern, async route => {
       const query = new URL(route.request().url()).searchParams;
+      if (query.get("limit") === "0") {
+        assert.equal(query.has("f.name"), false);
+        return route.fulfill({ json: { total: total + 1, rows: [] } });
+      }
       assert.equal(query.get("f.name"), "Sample");
       const start = Number(query.get("offset"));
       const length = Math.min(500, Number(query.get("limit")), total - start);
@@ -106,8 +119,10 @@ try {
       await rows.nth(i).waitFor();
     }
     assert.equal(await rows.count(), total);
+    await page.getByText(total + " of " + (total + 1) + " departments", {exact:true}).waitFor();
     const download = page.waitForEvent("download");
-    await button("Export CSV").click();
+    await page.getByRole("toolbar").getByRole("button", { name: "More actions", exact:true }).click();
+    await page.getByRole("menuitem", { name: "Export CSV", exact:true }).click();
     const csv = await readFile(await (await download).path(), "utf8");
     const lines = csv.split("\n").slice(1);
     assert.equal(lines.length, total);

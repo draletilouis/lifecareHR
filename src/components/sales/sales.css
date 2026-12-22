@@ -11,3 +11,13 @@
   .sl .iv-scroll { overflow:visible; max-height:none; }
   .sl th,.sl td { white-space:normal; padding:4px; }
 }
+
+.sl .sl-summary { justify-content:flex-end; text-align:right; }
+.sl .sl-summary > div:last-child { color:var(--lc-brand); }
+.sl .sl-lines .iv-line > .iv-bar { background:var(--lc-table-head); padding:4px 8px; }
+.sl .sl-lines .iv-line input[type=number] { text-align:right; font-variant-numeric:tabular-nums; }
+.sl .iv-tab summary::marker { color:var(--lc-link); }
+@media(max-width:600px) {
+  .sl .sl-summary { grid-template-columns:1fr; gap:6px; }
+  .sl .sl-summary > div { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+}

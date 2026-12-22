@@ -140,8 +140,9 @@ export function Inventory() {
         <ActionBar label="Inventory actions" groups={[
           [{key:"new",primary:true,caption:"New item",icon:<Add20Regular/>,hidden:!manager||view!=="items",onClick:()=>open("items","new")},
            {key:"journal",primary:true,caption:"New journal",icon:<Add20Regular/>,hidden:!operator||view==="setup",onClick:()=>open("newJournal")}],
-          [{key:"import",caption:"Import items",icon:<ArrowUpload20Regular/>,hidden:!manager||view!=="items",onClick:()=>open("import")},
-           {key:"export",caption:"Export CSV",icon:<ArrowDownload20Regular/>,hidden:view==="tax"||view==="setup",onClick:exported},
+          [{key:"import",menu:"Actions",caption:"Import items",icon:<ArrowUpload20Regular/>,hidden:!manager||view!=="items",onClick:()=>open("import")},
+           ...Object.entries(views).filter(([v])=>v !== view && (v !== "tax" || data.tax)).map(([v,caption])=>({key:v,caption,menu:"Related" as const,onClick:()=>open(v)})),
+         {key:"export",menu:"Reports",caption:"Export CSV",icon:<ArrowDownload20Regular/>,hidden:view==="tax"||view==="setup",onClick:exported},
            {key:"refresh",caption:"Refresh",icon:<ArrowClockwise20Regular/>,onClick:()=>{notice("");void result.refetch();}}]
         ]}/>}
       {dirty && <span className="lc-unsaved">Unsaved changes</span>}

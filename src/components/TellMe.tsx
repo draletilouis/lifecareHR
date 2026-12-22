@@ -1,6 +1,6 @@
 "use client";
 import { canLeaveCard } from "./cardGuard";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Dialog,
@@ -13,9 +13,9 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { Search20Regular, DocumentTable20Regular, Add20Regular } from "@fluentui/react-icons";
-import { accessTo, canInsert, pages, tables } from "@/shared/meta";
+import { accessTo, navHref, canInsert, newRecordHref, pages, tables } from "@/shared/meta";
 import { views } from "@/shared/finance";
-import { payrollAccess,available, canFinance, canSell, canPurchase, canSeeStock } from "@/shared/modules";
+import { moduleRole, payrollAccess, available, canFinance, canSell, canPurchase, canSeeStock } from "@/shared/modules";
 import { useUser } from "./AppShell";
 
 const useStyles = makeStyles({
@@ -59,7 +59,7 @@ export function TellMe({ open, onOpenChange }: { open: boolean; onOpenChange: (o
     if(canFinance(user)) for(const [view,caption] of Object.entries(views)) if((view!=="filing"||user.modules.includes("tax"))&&(view!=="payments"||user.modules.includes("payroll")))
       out.push({caption:view==="reports"?"Trial balance, profit & loss, balance sheet and cash flow":view==="ledger"?"General journal, expenses & G/L entries":caption,hint:"Finance",href:"/p/finance?view="+view,kind:"page"});
     if (canSell(user)) {
-      for (const [view,caption] of Object.entries({orders:"Sales orders & quotes",customers:"Customers & balances",invoices:"Sales invoices, payments & credit notes",...(user.modules.includes("tax")?{tax:"Sales VAT register"}:{})}))
+      for (const [view,caption] of Object.entries({orders:"Sales orders & quotes",customers:"Customers & balances",returns:"Sales returns",...(user.modules.includes("services")?{services:"Services"}:{}),invoices:"Sales invoices, payments & credit notes",...(user.modules.includes("tax")?{tax:"Sales VAT register"}:{})}))
         out.push({caption,hint:"Sales",href:"/p/sales?view="+view,kind:"page"});
     }
     if (canPurchase(user)) {
@@ -78,7 +78,16 @@ export function TellMe({ open, onOpenChange }: { open: boolean; onOpenChange: (o
       if (p.kind !== "list" || !accessTo(user.role, t.id)) continue;
       out.push({ caption: p.caption, hint: "List", href: `/p/${p.id}`, kind: "page" });
       if (p.cardPage && canInsert(user.role, t)) {
-        out.push({ caption: `New ${t.caption.toLowerCase()}`, hint: "Action", href: `/p/${p.cardPage}/new`, kind: "new" });
+        out.push({ caption: p.newCaption ?? `New ${t.caption.toLowerCase()}`, hint: "Action", href: newRecordHref(p), kind: "new" });
+      }
+    }
+    const known = new Set(out.map(t => t.href));
+    for (const area of moduleRole(user).areas) {
+      for (const item of [...area.items, ...(area.setup ?? []), ...(area.reports ?? [])]) {
+        const href = navHref(item);
+        if (known.has(href)) continue;
+        known.add(href);
+        out.push({ caption: item.caption, hint: area.caption, href, kind: "page" });
       }
     }
     return out;
@@ -89,10 +98,15 @@ export function TellMe({ open, onOpenChange }: { open: boolean; onOpenChange: (o
     return targets.filter((t) => words.every((w) => t.caption.toLowerCase().includes(w)));
   }, [q, targets]);
 
+  useEffect(() => {
+    if (open) document.getElementById("tell-option-" + active)?.scrollIntoView({ block: "nearest" });
+  }, [active, results, open]);
+
   function go(t: Target | undefined) {
     if (!t || !canLeaveCard()) return;
     onOpenChange(false);
     setQ("");
+    setActive(0);
     router.push(t.href);
   }
 
@@ -102,6 +116,12 @@ export function TellMe({ open, onOpenChange }: { open: boolean; onOpenChange: (o
         <DialogBody style={{ display: "block" }}>
           <Input
             autoFocus
+            role="combobox"
+            aria-label="Tell me what you want to do"
+            aria-autocomplete="list"
+            aria-expanded={open}
+            aria-controls="tell-results"
+            aria-activedescendant={results[active] ? "tell-option-" + active : undefined}
             style={{ width: "100%" }}
             contentBefore={<Search20Regular />}
             placeholder="Tell me what you want to do"
@@ -113,7 +133,7 @@ export function TellMe({ open, onOpenChange }: { open: boolean; onOpenChange: (o
             onKeyDown={(e) => {
               if (e.key === "ArrowDown") {
                 e.preventDefault();
-                setActive((a) => Math.min(a + 1, results.length - 1));
+                setActive((a) => Math.max(0, Math.min(a + 1, results.length - 1)));
               } else if (e.key === "ArrowUp") {
                 e.preventDefault();
                 setActive((a) => Math.max(a - 1, 0));
@@ -122,11 +142,11 @@ export function TellMe({ open, onOpenChange }: { open: boolean; onOpenChange: (o
               }
             }}
           />
-          <ul className={s.list} role="listbox" aria-label="Results">
+          <ul id="tell-results" className={s.list} role="listbox" aria-label="Results">
             {results.map((t, i) => (
               <li
                 key={t.href}
-                role="option"
+                role="option" id={"tell-option-" + i}
                 aria-selected={i === active}
                 className={mergeClasses(s.item, i === active && s.active)}
                 onMouseEnter={() => setActive(i)}

@@ -46,7 +46,7 @@ export function Expenses() {
     [c.no, c.claimantName, c.description, c.status, category(c.account)].join(" ").toLowerCase().includes(search.toLowerCase()));
   const act = (body: Record<string, unknown>) => mutation.mutate(body, { onSuccess: ({ id }) => select(id) });
   const claim = data.claims.find(c => c.id === selected);
-  return <Shell title="Expense claims" filters={Object.keys(filters)} view={view} setView={setView} search={search} setSearch={setSearch}
+  return <Shell refresh={() => void query.refetch()} title="Expense claims" filters={Object.keys(filters)} view={view} setView={setView} search={search} setSearch={setSearch}
     counts={Object.fromEntries(Object.entries(filters).map(([k, f]) => [k, data.claims.filter(f).length]))}
     onNew={() => { mutation.reset(); select("new"); }} newLabel="New claim" selected={selected} close={() => select("")}
     panel={selected === "new" || (claim && claim.status === "Draft" && claim.claimant === user.id) ? <ClaimForm key={selected + (claim?.revision ?? "")}

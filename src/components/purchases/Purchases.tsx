@@ -73,9 +73,10 @@ export function Purchases(){
       <h1>Purchases</h1>
       <ActionBar label="Purchase actions" groups={id?[[{key:"back",caption:"Back to "+pages[view].toLowerCase(),icon:<ArrowLeft20Regular/>,onClick:()=>open(view)}]]:[
         [{key:"new",primary:true,caption:"New order",icon:<Add20Regular/>,hidden:!write,onClick:()=>open("orders","new")},
-        {key:"vendor",caption:"New vendor",icon:<Add20Regular/>,hidden:!manager,onClick:()=>open("vendors","new")},
-        {key:"reorder",caption:"From replenishment",icon:<Box20Regular/>,hidden:!write||view!=="orders",onClick:()=>open("orders","new",{reorder:"1"})}],
-        [{key:"export",caption:"Export CSV",icon:<ArrowDownload20Regular/>,onClick:()=>download("purchase-"+view,[head,...rows.map(r=>r.cells)])},
+        {key:"vendor",menu:"Actions",caption:"New vendor",icon:<Add20Regular/>,hidden:!manager,onClick:()=>open("vendors","new")},
+        {key:"reorder",menu:"Actions",caption:"From replenishment",icon:<Box20Regular/>,hidden:!write||view!=="orders",onClick:()=>open("orders","new",{reorder:"1"})}],
+        [...(Object.keys(pages) as View[]).filter(v => v !== view).map(v => ({key:v, caption:pages[v], menu:"Related" as const, onClick:()=>show(v,"")})),
+         {key:"export",menu:"Reports",caption:"Export CSV",icon:<ArrowDownload20Regular/>,onClick:()=>download("purchase-"+view,[head,...rows.map(r=>r.cells)])},
         {key:"refresh",caption:"Refresh",icon:<ArrowClockwise20Regular/>,onClick:()=>void result.refetch()}]
       ]}/>
       {dirty&&<span className="lc-unsaved">Unsaved changes</span>}

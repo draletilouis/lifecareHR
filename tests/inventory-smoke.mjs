@@ -118,7 +118,8 @@ try {
   await page.getByRole("table",{name:"Item ledger entries"}).waitFor();
   await checkWidth();
   const exportFile=page.waitForEvent("download");
-  await button("Export CSV").click();
+  await page.getByRole("toolbar").getByRole("button", { name: "Reports", exact:true }).click();
+  await page.getByRole("menuitem", { name: "Export CSV", exact:true }).click();
   assert.equal((await exportFile).suggestedFilename(),"item-ledger.csv");
   await button("Availability & lots").click();
   await page.getByRole("table",{name:"Stock by location"}).getByText("Expired",{exact:true}).first().waitFor();

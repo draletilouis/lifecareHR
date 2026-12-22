@@ -112,7 +112,8 @@ export function Payroll(){
       {!selected&&!creating&&<ActionBar label="Payroll actions" groups={[
         [{key:"new",primary:true,caption:"New pay run",icon:<Add20Regular/>,hidden:!prepare||view!=="runs"||!!run,onClick:()=>navigation("runs","new")},
          {key:"back",icon:<ArrowLeft20Regular/>,caption:"Back to pay runs",hidden:!run||view!=="runs",onClick:()=>navigation("runs")}],
-        [{key:"export",caption:"Export register",icon:<ArrowDownload20Regular/>,hidden:!run||view!=="reports",onClick:register},
+        [...Object.entries(tabs).filter(([v])=>v!==view && v!=="reports").map(([v,caption])=>({key:v,caption,menu:"Related" as const,onClick:()=>navigation(v,v==="inputs"?run?.id:undefined)})),
+         {key:"export",menu:"Reports",caption:"Export register",icon:<ArrowDownload20Regular/>,hidden:!run||view!=="reports",onClick:register},
          {key:"refresh",caption:"Refresh",icon:<ArrowClockwise20Regular/>,onClick:()=>void refetch()}]
       ]}/>}
     </header>

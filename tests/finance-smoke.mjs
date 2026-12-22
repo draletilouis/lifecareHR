@@ -28,7 +28,8 @@ try {
   await button("Sign in").click();
   await page.setViewportSize({width:1500,height:850});
 
-  await page.getByRole("navigation",{name:"Main"}).getByRole("link",{name:"Finance",exact:true}).click();
+  await page.getByRole("navigation",{name:"Main"}).getByRole("button",{name:"Finance",exact:true}).click();
+  await page.locator(".lc-flyout").getByRole("link",{name:"Finance",exact:true}).click();
   await button("1200").waitFor();
   await checkWidth("finance-chart");
   await button("1200").click();
@@ -37,12 +38,13 @@ try {
   await page.getByRole("link",{name:"Open source document"}).click();
   await page.getByRole("link",{name:"G/L entries"}).click();
   await button("Show all entries").waitFor();
-  await button("Record expense").click();
+  await page.getByRole("toolbar").getByRole("button", { name: "Actions", exact:true }).click();
+  await page.getByRole("menuitem", { name: "Record expense", exact:true }).click();
   await page.getByLabel("Description").fill("Courier charge");
   await page.getByLabel("Amount (UGX)").fill("15000");
   await button("Post expense").click();
   await page.getByText("Courier charge",{exact:true}).first().waitFor();
-  await button("Reports").click();
+  await page.getByRole("navigation",{name:"Finance sections"}).getByRole("button",{name:"Reports",exact:true}).click();
   await page.getByText(/Difference 0/).waitFor();
   await page.getByRole("combobox",{name:"Report",exact:true}).selectOption("Profit & loss");
   await page.getByText(/Net profit -15,000/).waitFor();
@@ -66,10 +68,12 @@ try {
   await button("Post journal").click();
   await page.getByText("Opening capital",{exact:true}).first().waitFor();
   await page.setViewportSize({width:1400,height:850});
-  await button("Reports").click();
+  await page.getByRole("navigation",{name:"Finance sections"}).getByRole("button",{name:"Reports",exact:true}).click();
   await page.getByRole("combobox",{name:"Report",exact:true}).selectOption("Balance sheet");
   await page.getByText("Bank",{exact:true}).waitFor();
-  const file=page.waitForEvent("download");await button("Export CSV").click();
+  const file=page.waitForEvent("download");
+  await page.getByRole("toolbar").getByRole("button", { name: "Reports", exact:true }).click();
+  await page.getByRole("menuitem", { name: "Export CSV", exact:true }).click();
   assert.equal((await file).suggestedFilename(),"finance-reports.csv");
   assert(!(await page.locator("main").innerText()).includes("-0"));
   await checkWidth("finance-report");

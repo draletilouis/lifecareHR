@@ -16,6 +16,7 @@ import {
   Dropdown,
   Input,
   makeStyles,
+  Menu, MenuList, MenuItem, MenuPopover, MenuTrigger,
   mergeClasses,
   Option,
   SearchBox,
@@ -26,8 +27,7 @@ import {
   TableHeader,
   TableHeaderCell,
   TableRow,
-  Tag,
-  TagGroup,
+
   Text,
   tokens,
   useToastController,
@@ -36,7 +36,7 @@ import {
   Field,
 } from "@fluentui/react-components";
 import {
-  Settings20Regular,
+  Settings20Regular, ChevronDown16Regular,
   Add20Regular,
   ArrowClockwise20Regular,
   Delete20Regular,
@@ -45,13 +45,13 @@ import {
   Filter20Regular,
   PanelRight20Regular,
   ArrowDownload20Regular,
-  Checkmark16Regular,
+  Checkmark16Regular, Dismiss16Regular,
 } from "@fluentui/react-icons";
-import { isUnlocked, canDelete, canInsert, canWrite, fieldOf, fieldVisible, isOwnRecord, newRecordHref, permissionFor, tables, type FieldDef, type ListPageDef } from "@/shared/meta";
+import { accessTo, isUnlocked, canDelete, canInsert, canWrite, fieldOf, fieldVisible, isOwnRecord, newRecordHref, permissionFor, tables, type FieldDef, type ListPageDef } from "@/shared/meta";
 import { displayValue } from "@/shared/validate";
-import { fetchList, useDelete, usePagedList, type Row } from "@/lib/api";
+import { useList, fetchList, useDelete, usePagedList, type Row } from "@/lib/api";
 import { TOASTER_ID } from "@/app/providers";
-import { ActionBar } from "./ActionBar";
+import { ActionBar, type Action } from "./ActionBar";
 import { FactBoxPane } from "./FactBoxes";
 import { ListSettingsContext, useUser } from "./AppShell";
 
@@ -71,20 +71,20 @@ const useStyles = makeStyles({
     gap: "12px",
   },
   content: { flexGrow: 1, minWidth: 0, display: "flex", flexDirection: "column", backgroundColor: tokens.colorNeutralBackground1 },
-  head: { padding: "16px 24px 8px", borderBottom: `1px solid ${tokens.colorNeutralStroke2}` },
+  head: { padding: "20px 16px 10px", borderBottom: `1px solid ${tokens.colorNeutralStroke2}` },
   titleRow: { display: "flex", alignItems: "center", gap: "16px", flexWrap: "wrap", marginBottom: "6px" },
-  title: { fontSize: tokens.fontSizeBase600, fontWeight: tokens.fontWeightSemibold },
+  title: { margin:0, fontSize: tokens.fontSizeBase600, fontWeight: tokens.fontWeightSemibold },
   search: { marginLeft: "auto", width: "260px" },
-  chips: { padding: "6px 24px 0" },
-  gridWrap: { flexGrow: 1, overflow: "auto", outline: "none", padding: "0 12px 12px" },
+
+  gridWrap: { flexGrow: 1, overflow: "auto", padding: "10px 16px 12px" },
   headerCell: { fontWeight: tokens.fontWeightSemibold, backgroundColor: "var(--lc-table-head)", position: "sticky", top: 0, zIndex: 1 },
   row: { cursor: "default", userSelect: "none" },
   selected: {
     backgroundColor: tokens.colorBrandBackground2,
     ":hover": { backgroundColor: tokens.colorBrandBackground2Hover },
   },
-  keyLink: { color: tokens.colorBrandForeground1, textDecorationLine: "none", ":hover": { textDecorationLine: "underline" } },
-  footer: { display: "flex", alignItems: "center", gap: "12px", padding: "8px 24px", color: tokens.colorNeutralForeground3, fontSize: tokens.fontSizeBase200 },
+  keyLink: { color: "var(--lc-link)", textDecorationLine: "none", ":hover": { textDecorationLine: "underline" } },
+  footer: { display: "flex", alignItems: "center", gap: "12px", padding: "8px 16px", color: tokens.colorNeutralForeground3, fontSize: tokens.fontSizeBase200 },
   empty: { padding: "48px 24px", textAlign: "center", color: tokens.colorNeutralForeground3 },
 });
 
@@ -173,14 +173,13 @@ export function ListPage({ page }: { page: ListPageDef }) {
     registerViews(() => setPersonalise(true));
     return () => registerViews(null);
   }, [registerViews]);
-  const settings = usePreferences(`lc:${user.id}:${user.role}:${page.id}`);
+  const settings = usePreferences(`lc:${user.id}:${user.role}:${page.id}`, page.id === "employees" ? ["workEmail"] : []);
   const { prefs } = settings;
   const params = useSearchParams();
   const [extraFilters, setExtraFilters] = useState<string[]>([]);
   const [selectedId, setSelectedId] = useState<string | undefined>();
   const [search, setSearch] = useState(state.q);
-  const [initialFilters] = useState(Object.keys(state.filters).length > 0);
-  const { compact, showFilters, showFactBox, setShowFilters, setShowFactBox } = usePanes(initialFilters);
+  const { compact, showFilters, showFactBox, setShowFilters, setShowFactBox } = usePanes();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const del = useDelete(table.id);
   const { dispatchToast } = useToastController(TOASTER_ID);
@@ -239,6 +238,7 @@ export function ListPage({ page }: { page: ListPageDef }) {
   }
 
   function onGridKey(e: React.KeyboardEvent) {
+    if (e.target !== e.currentTarget) return;
     if (e.key === "ArrowDown") (e.preventDefault(), move(1));
     else if (e.key === "ArrowUp") (e.preventDefault(), move(-1));
     else if (e.key === "Home") (e.preventDefault(), move(-rows.length));
@@ -305,15 +305,35 @@ export function ListPage({ page }: { page: ListPageDef }) {
 
   const activeFilters = Object.entries(state.filters).filter(([k]) => (k === "profile" && table.id === "employees") || table.fields.some((f) => f.name === k));
 
+  const filtered = activeFilters.length > 0 || !!state.q;
+  const total = useList(table.id, { filters: page.filter, limit: 0 }, filtered);
+  const clearFilters = () => update(Object.fromEntries(activeFilters.map(([key]) => ["f." + key, null])));
+  const allLabel = "All " + page.caption.toLowerCase();
+  const applyView = (qs: string) => {
+    setSearch(new URLSearchParams(qs).get("q") ?? "");
+    router.replace("/p/" + page.id + (qs ? "?" + qs : ""));
+    setPersonalise(false);
+    setShowFilters(false);
+  };
+  const related: Action[] = [];
+  function addRelated(caption: string, target: string, filters: Record<string, string>) {
+    related.push({ key: target, caption, menu: "Related", disabled: !selected,
+      onClick: () => router.push("/p/" + target + "?" + new URLSearchParams(filters)) });
+  }
+  if (table.id === "employees" && accessTo(user.role, "employmentHistory")) {
+    addRelated("Employment history", "employment-history", { "f.employeeNo": String(selected?.no) });
+  }
+  if (["employees", "vendors"].includes(table.id) && user.modules.includes("contracts") && accessTo(user.role, "contracts")) {
+    addRelated("Contracts", "contracts", { "f.partyType": table.id === "employees" ? "employee" : "vendor", "f.partyNo": String(selected?.no) });
+  }
+  if (table.id !== "changeLog" && accessTo(user.role, "changeLog")) {
+    addRelated("Change log", "change-log", { "f.tableId": table.id, "f.recordId": String(selected?.id) });
+  }
   return (
-    <div className={`${s.root} lc-page`}>
+    <div className={[s.root, "lc-page lc-list"].join(" ")}>
       {personalise && <ListPreferences fields={available} primary={table.keyField} settings={settings}
         query={params.toString()} close={() => setPersonalise(false)}
-        apply={qs => {
-          setSearch(new URLSearchParams(qs).get("q") ?? "");
-          router.replace("/p/" + page.id + (qs ? "?" + qs : ""));
-          setPersonalise(false);
-        }} />}
+        apply={applyView} />}
       {showFilters && (
         <aside className={s.filterPane} aria-label="Filter pane">
           <Text weight="semibold" size={400}>
@@ -327,8 +347,8 @@ export function ListPage({ page }: { page: ListPageDef }) {
             <option value="">+ Add filter</option>
             {filterable.filter(f => !shown.includes(f)).map(f => <option key={f.name} value={f.name}>{f.caption}</option>)}
           </select>}
-          {activeFilters.length > 0 && (
-            <Button size="small" onClick={() => update(Object.fromEntries(activeFilters.map(([k]) => [`f.${k}`, null])))}>
+          {compact && activeFilters.length > 0 && (
+            <Button size="small" onClick={clearFilters}>
               Clear filters
             </Button>
           )}
@@ -340,17 +360,30 @@ export function ListPage({ page }: { page: ListPageDef }) {
             <Text as="h1" className={s.title}>
               {page.caption}
             </Text>
+            <Menu>
+              <MenuTrigger disableButtonEnhancement>
+                <Button type="button" className="lc-view-select" appearance="subtle" iconPosition="after" icon={<ChevronDown16Regular />}>
+                  {prefs.views.find(view => view.query === params.toString())?.name ?? allLabel}
+                </Button>
+              </MenuTrigger>
+              <MenuPopover><MenuList>
+                <MenuItem onClick={() => applyView("")}>{allLabel}</MenuItem>
+                {prefs.views.map(view => <MenuItem key={view.name} onClick={() => applyView(view.query)}>{view.name}</MenuItem>)}
+                <MenuItem onClick={() => setPersonalise(true)}>Views and columns</MenuItem>
+              </MenuList></MenuPopover>
+            </Menu>
             {isFetching && <Spinner size="extra-tiny" aria-label="Loading" />}
             <SearchBox
               className={s.search}
               size="small"
-              placeholder="Search"
+              placeholder={"Search " + page.caption.toLowerCase()}
               value={search}
               onChange={(_e, d) => setSearch(d.value)}
               aria-label={`Search ${page.caption}`}
             />
           </div>
           <ActionBar
+            condensed={compact}
             label={`${page.caption} actions`}
             groups={[
               [
@@ -364,39 +397,39 @@ export function ListPage({ page }: { page: ListPageDef }) {
                   hidden: !page.cardPage,
                   shortcut: "Enter",
                 },
-                { key: "delete", caption: "Delete", icon: <Delete20Regular />, onClick: () => setConfirmDelete(true), disabled: !selected || !unlocked, hidden: !mayDelete, shortcut: "Ctrl+Delete" },
+                { key: "delete", menu: "Actions", caption: "Delete", icon: <Delete20Regular />, onClick: () => setConfirmDelete(true), disabled: !selected || !unlocked, hidden: !mayDelete, shortcut: "Ctrl+Delete" },
               ],
               [
+                ...related,
                 { key: "refresh", caption: "Refresh", icon: <ArrowClockwise20Regular />, onClick: () => refetch() },
-                { key: "csv", caption: exporting ? "Exporting…" : "Export CSV", disabled: exporting, icon: <ArrowDownload20Regular />, onClick: exportCsv },
+                { key: "csv", menu: "Reports", caption: exporting ? "Exporting…" : "Export CSV", disabled: exporting, icon: <ArrowDownload20Regular />, onClick: exportCsv },
               ],
               [
-                { key: "filter", caption: showFilters ? "Hide filters" : "Filter", icon: <Filter20Regular />, onClick: () => setShowFilters(!showFilters) },
-                { key: "views", caption: "Views", icon: <Settings20Regular />, onClick: () => setPersonalise(true) },
-                { key: "factbox", caption: "Details", icon: <PanelRight20Regular />, onClick: () => setShowFactBox(true), hidden: !page.factboxes?.length || showFactBox },
+                { key: "filter", pressed: showFilters || !!activeFilters.length, count: activeFilters.length, caption: "Filter", icon: <Filter20Regular />, onClick: () => setShowFilters(!showFilters) },
+                { key: "views", menu: "More", caption: "Views and columns", icon: <Settings20Regular />, onClick: () => setPersonalise(true) },
+                { key: "factbox", caption: "Details", icon: <PanelRight20Regular />, pressed: showFactBox, onClick: () => setShowFactBox(!showFactBox), hidden: !page.factboxes?.length },
               ],
             ]}
           />
         </div>
         {activeFilters.length > 0 && (
-          <TagGroup
-            className={s.chips}
-            size="small"
-            onDismiss={(_e, d) => update({ [`f.${String(d.value)}`]: null })}
-            aria-label="Active filters"
-          >
+          <div className="lc-chips">
+          <span>Filtered by</span>
+          <div role="group" aria-label="Active filters">
             {activeFilters.map(([k, v]) => {
-              if (k === "profile") return <Tag key={k} value={k} dismissible appearance="brand">Incomplete profiles</Tag>;
+              if (k === "profile") return <button type="button" key={k} onClick={() => update({"f.profile":null})} aria-label="Remove incomplete profiles filter">Incomplete profiles <Dismiss16Regular /></button>;
               const f = fieldOf(table, k);
               const shown =
                 f.type === "boolean" ? (v === "true" ? "Yes" : "No") : f.type === "datetime" && v === "today" ? "Today" : f.type === "date" && v === "next30" ? "Next 30 days" : f.type === "date" && v === "past" ? "Before today" : displayValue(f, v);
               return (
-                <Tag key={k} value={k} dismissible dismissIcon={{ "aria-label": `Remove ${f.caption} filter` }} appearance="brand">
-                  {f.caption}: {shown}
-                </Tag>
+                <button type="button" key={k} onClick={() => update({ ["f." + k]: null })} aria-label={"Remove " + f.caption + " filter"}>
+                  {f.caption}: {shown} <Dismiss16Regular />
+                </button>
               );
             })}
-          </TagGroup>
+          </div>
+          <button type="button" onClick={clearFilters}>Clear filters</button>
+          </div>
         )}
         <div ref={gridRef} className={s.gridWrap} tabIndex={0} onKeyDown={onGridKey} aria-label={`${page.caption} lines`}>
           {error ? (
@@ -408,6 +441,7 @@ export function ListPage({ page }: { page: ListPageDef }) {
                   {columns.map((c) => (
                     <TableHeaderCell
                       key={c.name}
+                      sortable={!c.computed}
                       className={s.headerCell}
                       style={{ width: prefs.widths[c.name] ?? c.width }}
                       sortDirection={sort === c.name ? (dir === "asc" ? "ascending" : "descending") : undefined}
@@ -461,7 +495,9 @@ export function ListPage({ page }: { page: ListPageDef }) {
         <div className={s.footer}>
           {data && (
             <span>
-              {rows.length === data.total ? `${data.total} lines` : `Showing ${rows.length} of ${data.total} lines`}
+              {rows.length < data.total ? "Showing " + rows.length + " of " + data.total
+                : filtered && total.data ? data.total + " of " + total.data.total : data.total}{" "}
+              {page.caption.toLowerCase()}
             </span>
           )}
           {hasNextPage && (
@@ -472,7 +508,7 @@ export function ListPage({ page }: { page: ListPageDef }) {
         </div>
       </section>
       {showFactBox && page.factboxes?.length ? (
-        <FactBoxPane table={table} row={selected} kinds={page.factboxes} onClose={() => setShowFactBox(false)} />
+        <FactBoxPane list table={table} row={selected} kinds={page.factboxes} onClose={() => setShowFactBox(false)} />
       ) : null}
       <Dialog open={confirmDelete} onOpenChange={(_e, d) => setConfirmDelete(d.open)}>
         <DialogSurface>

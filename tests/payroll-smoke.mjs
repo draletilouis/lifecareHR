@@ -83,7 +83,9 @@ try{
   await button(a,"Post payroll").click();
   await a.getByText("Posted. Private payslips published.").waitFor();
   await button(a,"Reports").click();
-  await button(a,"Export register").waitFor();
+  await a.getByRole("toolbar").getByRole("button", {name:"Reports",exact:true}).click();
+  await a.getByRole("menuitem",{name:"Export register"}).waitFor();
+  await a.keyboard.press("Escape");
   await widths(a,"posted");
   const officer=await login("eva");
   await officer.getByRole("button",{name:/^PAY-/}).click();

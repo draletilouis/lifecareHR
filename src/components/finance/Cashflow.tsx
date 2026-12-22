@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@fluentui/react-components";
 import { useUser } from "../AppShell";
+import { ActionBar } from "../ActionBar";
+import { Edit20Regular, ArrowClockwise20Regular } from "@fluentui/react-icons";
 import { Table } from "../Supplies";
 import { request } from "@/lib/api";
 import { budgetReport, forecast, monthOf, type Budget } from "@/shared/cashflow";
@@ -37,7 +39,12 @@ export function Cashflow() {
   const accounts = data.accounts.filter(a => ["Income", "Expense"].includes(a.kind));
   const sum = (kind: string, field: "budget" | "actual") => report.filter(r => r.kind === kind).reduce((n, r) => n + r[field], 0);
   return <div className="workspace">
-    <div className="ws-bar"><h1>Cash flow</h1></div>
+    <div className="ws-bar"><h1>Cash flow</h1>
+      <ActionBar label="Cash flow actions" groups={[[
+        {key:"edit", caption:"Edit budget", primary:true, hidden:!write || editing, icon:<Edit20Regular/>, onClick:()=>{mutation.reset();edit(true);}},
+        {key:"refresh",caption:"Refresh",disabled:editing,icon:<ArrowClockwise20Regular/>,onClick:()=>{void books.refetch();void plan.refetch();}}
+      ]]}/>
+    </div>
     <section className="ws-panel">
       <div className="ws-bar"><h2>Forecast</h2><small>From today&apos;s cash and bank balances, open invoices by due date (overdue in the first month) and budget not yet spent or earned.</small></div>
       <Table label="Cash forecast" head={["Month", "Opening", "Receivables due", "Budgeted income", "Payables due", "Budgeted spending", "Closing"]}
@@ -47,7 +54,7 @@ export function Cashflow() {
     <section className="ws-panel">
       <div className="ws-bar"><h2>Budget against actual</h2>
         <label>Month<input type="month" value={month} onChange={e => { setMonth(e.target.value || monthOf(today)); edit(false); }}/></label>
-        {write && !editing && <Button onClick={() => { mutation.reset(); edit(true); }}>Edit budget</Button>}</div>
+      </div>
       {editing ? <form onSubmit={e => {
         e.preventDefault(); const f = new FormData(e.currentTarget);
         mutation.mutate({ month, lines: accounts.map(a => ({ code: a.code, amount: String(f.get(a.code) ?? "") })) }, { onSuccess: () => edit(false) });

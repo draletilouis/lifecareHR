@@ -24,12 +24,55 @@
 
 .workspace label { display: grid; gap: 5px; margin: 14px 0; font-weight: 600; }
 .workspace :is(input,textarea,select) { font: inherit; font-weight: 400; color: inherit; padding: 8px; background: white; border-radius: 4px; border: 1px solid #9daec1; min-width: 0; }
-.ws-filters input { margin:0 0 6px auto; }
+.ws-filters > input { margin:0 0 6px auto; }
 .ws-event { border-left: 2px solid #c6d6eb; padding: 4px 12px; }
 .ws-event p { margin: 2px 0; }
 .ws-detail .ws-bar { margin-bottom: 14px; }
 @media(max-width: 820px) {
   .ws-split { display: flex; flex-direction: column-reverse; align-items: stretch; }
-  .ws-filters input { order:-1; margin:0 0 6px; width:100%; }
+  .ws-filters > input { order:-1; margin:0 0 6px; width:100%; }
   .ws-list button { flex-wrap: wrap; }
+}
+
+/* Work list and the selected work item's FactBox. */
+.work-register { min-width:0; }
+.work-page .ws-split .work-register { max-height:none; overflow:visible; }
+.work-scroll { overflow:auto; max-height:62vh; }
+.work-scroll table { width:100%; border-spacing:0; font-size:14px; text-align:left; }
+.work-scroll th, .work-scroll td {
+  padding:7px 10px;
+  border-bottom:1px solid var(--lc-rule);
+  white-space:nowrap;
+}
+.work-scroll th { position:sticky; top:0; z-index:1; }
+.work-scroll .work-subject { min-width:165px; max-width:300px; white-space:normal; overflow-wrap:anywhere; }
+.work-scroll tbody tr { cursor:pointer; }
+.work-scroll tbody tr:hover { background:var(--lc-hover); }
+.work-scroll tr[data-current=true] { background:#e3edfc; }
+.work-scroll tr[data-current=true] td:first-child { box-shadow:inset 4px 0 var(--lc-brand); }
+body .workspace .work-register td button {
+  display:inline;
+  padding:0;
+  width:auto;
+  border:0;
+  color:var(--lc-link);
+  background:transparent;
+  box-shadow:none;
+  font-weight:600;
+}
+.work-register td button:hover { text-decoration:underline; }
+.work-register footer { border-top:1px solid var(--lc-rule); color:#52647b; font-size:13px; padding:9px 10px; }
+.work-page .ws-detail details { border-top:1px solid var(--lc-rule); padding-bottom:8px; }
+.work-page .ws-detail summary { padding:10px 0; color:var(--lc-brand); font-weight:600; cursor:pointer; font-size:16px; }
+.work-page .ws-detail summary::marker { color:var(--lc-link); }
+.work-page .ws-detail details label { margin:4px 0 10px; }
+.work-page .ws-detail .ws-bar { justify-content:flex-start; gap:6px; }
+.work-page .ws-detail .ws-bar strong { margin-right:auto; }
+@media(min-width:1000px) {
+  .work-page .ws-detail details label { grid-template-columns:106px minmax(0,1fr); align-items:baseline; }
+}
+@media(max-width:820px) {
+  .work-page .ws-split .work-register { width:100%; }
+  .work-scroll table { font-size:13px; }
+  .work-scroll th, .work-scroll td { padding:10px 8px; }
 }

@@ -80,9 +80,10 @@ export function Finance(){
     <header className="iv-header"><h1>Finance</h1>
       {!action&&!entry&&!special&&<ActionBar label="Finance actions" groups={[
         [{key:"journal",primary:true,caption:"New journal",icon:<Add20Regular/>,hidden:!write,onClick:()=>open("Journal")},
-         {key:"expense",caption:"Record expense",icon:<Add20Regular/>,hidden:!write,onClick:()=>open("Expense")},
-         {key:"account",caption:"New account",icon:<Add20Regular/>,hidden:!write,onClick:()=>open("Account")}],
-        [{key:"export",hidden:special,caption:"Export CSV",icon:<ArrowDownload20Regular/>,disabled:invalid,onClick:()=>download("finance-"+view,[head,...rows.map(r=>r.cells)])},
+         {key:"expense",menu:"Actions",caption:"Record expense",icon:<Add20Regular/>,hidden:!write,onClick:()=>open("Expense")},
+         {key:"account",menu:"Actions",caption:"New account",icon:<Add20Regular/>,hidden:!write,onClick:()=>open("Account")}],
+        [...groups.flatMap(g => g.pages).filter(v => v !== view).map(v=>({key:v,caption:views[v as keyof typeof views],menu:"Related" as const,onClick:()=>go(v)})),
+         {key:"export",menu:"Reports",hidden:special,caption:"Export CSV",icon:<ArrowDownload20Regular/>,disabled:invalid,onClick:()=>download("finance-"+view,[head,...rows.map(r=>r.cells)])},
          {key:"refresh",caption:"Refresh",icon:<ArrowClockwise20Regular/>,onClick:()=>void result.refetch()}]
       ]}/>}
       {(special||entry&&!action)&&<ActionBar label="Finance navigation" groups={[[

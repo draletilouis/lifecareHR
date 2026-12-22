@@ -1,4 +1,4 @@
-.pc { min-height:100dvh; background:#f4f6f9; color:#192f4d; overflow-wrap:anywhere; }
+.pc { min-height:100dvh; background:white; color:var(--lc-text); overflow-wrap:anywhere; }
 .pc > header { display:flex; align-items:center; gap:14px; padding:12px 4%; color:white; background:#1a3862; }
 .pc > header strong { font-size:20px; }
 .pc > header button { padding:6px 12px; border-radius:5px; border:1px solid #ffffff88; background:transparent; color:white; cursor:pointer; }
@@ -43,3 +43,10 @@
   .pc .pc-email { display:none; }
   .pc main { padding-top:18px; }
 }
+
+.pc main > .pc-top .lc-commands {flex:1 0 100%;border-block:1px solid var(--lc-rule);padding-block:4px}
+.pc .pc-grid .pc-card {border:0;border-top:1px solid var(--lc-rule);padding:14px 0}
+.pc .pc-grid aside.pc-card {padding:0 12px 12px;background:#f5f8fc}
+.pc .pc-grid .pc-row {padding-block:10px}
+.pc .pc-grid h3 {color:var(--lc-text);font-weight:600}
+.pc .pc-grid aside button[aria-pressed=true] {background:#e3edfc;box-shadow:inset 4px 0 var(--lc-brand);color:var(--lc-brand)}

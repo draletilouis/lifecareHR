@@ -42,7 +42,8 @@ try {
   await page.locator(".lc-flyout").getByRole("link",{name:"Purchases",exact:true}).click();
   await button("Sample Medical Supplies").waitFor();
   await checkWidth("purchase-list");
-  await button("New vendor").click();
+  await page.getByRole("toolbar").getByRole("button", { name: "Actions", exact:true }).click();
+  await page.getByRole("menuitem", { name: "New vendor", exact:true }).click();
   await page.getByLabel("Vendor name").fill("QA Supplies");
   await page.getByLabel("Vendor TIN").fill("TEST456");
   await button("Create vendor").click();

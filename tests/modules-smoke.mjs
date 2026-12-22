@@ -15,12 +15,13 @@ async function login(name) {
   await page.locator('input[type="email"]').fill(name+"@example.test");
   await page.locator('input[type="password"]').fill("Lifecare-demo-2026");
   await page.getByRole("button",{name:"Sign in",exact:true}).click();
-  await page.getByText("Needs attention").waitFor();
+  await page.getByRole("heading", { name: "Activities", exact: true }).waitFor();
   return page;
 }
 try {
   const admin = await login("daniel");
-  await admin.getByText("Manage modules").click();
+  await admin.getByRole("button", {name:"More actions"}).click();
+  await admin.getByRole("menuitem", {name:"Manage modules"}).click();
   const module = admin.locator(".ws-module").filter({hasText:"Tasks & Inquiries"});
   async function toggle(enable) {
     await module.getByRole("button",{name:enable ? "Add" : "Remove",exact:true}).click();

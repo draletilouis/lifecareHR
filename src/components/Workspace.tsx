@@ -2,9 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ActionBar } from "./ActionBar";
-import { Add20Regular } from "@fluentui/react-icons";
-import { Button } from "@fluentui/react-components";
+import { RegisterHeader } from "./RegisterHeader";
+import { Button, SearchBox } from "@fluentui/react-components";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useUser } from "./AppShell";
@@ -17,6 +16,12 @@ import "./workspace.css";
 export function Modules() {
   const user = useUser();
   const [selected, select] = useState("");
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("All");
+  const matches = catalogue.filter(m => {
+    const state = user.restrictedModules?.includes(m.id) ? "Restricted" : user.modules.includes(m.id) ? "Enabled" : "Available";
+    return (filter === "All" || state === filter) && (m.name + " " + m.description).toLowerCase().includes(search.trim().toLowerCase());
+  });
   const change = useMutation({
     mutationFn: (id: string) => request("/api/modules", { method: "POST", body: JSON.stringify({
       id, enabled: !user.modules.includes(id), revision: user.moduleRevision,
@@ -24,12 +29,19 @@ export function Modules() {
     onSuccess: () => window.location.reload(),
   });
   return <div className="workspace">
-    <div className="ws-bar"><h1>Organisation modules</h1>
+    <div className="lc-register-title"><h1>Organisation modules</h1>
+      <SearchBox placeholder="Search modules" aria-label="Search modules" value={search}
+        onChange={(_, d) => { setSearch(d.value); select(""); }} />
+    </div>
+    <div className="ws-bar ws-filters" role="group" aria-label="Module status">
+      {["All", "Enabled", "Available", "Restricted"].map(state =>
+        <button key={state} type="button" aria-pressed={filter === state} onClick={() => {setFilter(state); select("");}}>{state}</button>)}
       <Link href="/p/change-log?f.tableId=modules">Change history</Link></div>
     <p>Changes apply to everyone at <strong>{user.tenantName}</strong>. Removing a module hides it and keeps its records for later.</p>
     <section className="ws-panel">
-      <div className="ws-module"><div><h2>Core</h2>Accounts, permissions, numbering, audit and organisation setup.</div><span className="lc-status">Always on</span></div>
-      {catalogue.map(m => {
+      {filter === "All" && !search.trim() && <div className="ws-module"><div><h2>Core</h2>Accounts, permissions, numbering, audit and organisation setup.</div><span className="lc-status">Always on</span></div>}
+      {!matches.length && <p>No modules match these filters.</p>}
+      {matches.map(m => {
         const active = user.modules.includes(m.id);
         const restricted = user.restrictedModules?.includes(m.id);
         const blocker = active ? catalogue.find(d => d.requires.includes(m.id) && user.modules.includes(d.id)) :
@@ -113,6 +125,7 @@ export function Tasks() {
   const overdue = (r: Summary) => slaState(r) === "Overdue";
   const filters: Record<string, (r: Summary) => boolean> = {
     All: () => true,
+    Inquiries: r => r.kind === "Inquiry",
     Assigned: r => r.assignee === user.id && r.status !== "Closed",
     Review: r => r.creator === user.id && r.status === "Awaiting approval",
     Unread: r => data.unread.includes(r.id),
@@ -124,24 +137,29 @@ export function Tasks() {
   const rows = data.rows.filter(Object.hasOwn(filters,view) ? filters[view] : filters.All).filter(r =>
     [r.no, r.kind, r.subject, r.status, name(r.assignee), name(r.creator), r.priority].join(" ").toLowerCase().includes(search.toLowerCase()));
   const choices = data.people.filter(p => !p.blocked && p.id !== user.id);
-  return <div className="workspace">
-    <div className="ws-bar"><h1>Tasks &amp; Inquiries</h1>
-      <ActionBar label="Task actions" groups={[[{key:"new",caption:"New task or inquiry",primary:true,icon:<Add20Regular/>,onClick:()=>{create.reset();select("new");}}]]}/></div>
-    <div className="ws-bar ws-filters" role="group" aria-label="Task filters">
-      {Object.keys(filters).map(key => <button key={key} aria-pressed={view === key} onClick={() => { setView(key); select(""); }}>
-        {key === "Review" ? "To approve" : key} · {data.rows.filter(filters[key]).length}
-      </button>)}
-      <input type="search" placeholder="Search work" aria-label="Search work" value={search} onChange={e => setSearch(e.target.value)} />
-    </div>
+  return <div className="workspace work-page">
+    <RegisterHeader captions={{ Review: "To approve" }} title="Tasks & Inquiries" searchLabel="Search work" search={search} setSearch={setSearch}
+      onNew={() => {create.reset(); select("new");}} newLabel="New task or inquiry" refresh={() => void queue.refetch()}
+      filters={Object.keys(filters)} counts={Object.fromEntries(Object.entries(filters).map(([key, test]) => [key, data.rows.filter(test).length]))}
+      view={view} setView={key => {setView(key); select("");}} />
     <div className={selected ? "ws-split" : ""}>
-      <section className="ws-panel ws-list">
+      <section className="ws-panel ws-list work-register" aria-label="Work list">
+        <div className="work-scroll" tabIndex={0} role="region" aria-label="Tasks and inquiries">
+          <table>
+            <thead><tr>{["No.", "Subject", "Type", "Status", "Assigned to", "Priority", "Due date", "Created by", "Response target"].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead>
+            <tbody>{rows.map(r => <tr key={r.id} data-current={selected === r.id} onClick={() => select(r.id)}>
+              <td><button type="button" aria-pressed={selected === r.id} aria-label={"Open " + r.no + " " + r.subject}>{r.no}</button></td>
+              <td className="work-subject">{data.unread.includes(r.id) && <strong>New · </strong>}{r.subject}</td>
+              <td>{r.kind}</td>
+              <td><span className="lc-status" data-state={r.status === "Closed" ? "active" : r.status === "Awaiting approval" ? "draft" : ""}>{r.status}</span></td>
+              <td>{name(r.assignee)}</td><td>{r.priority}</td>
+              <td className={overdue(r) ? "late" : undefined}>{r.dueDate || "—"}</td>
+              <td>{name(r.creator)}</td><td>{r.status === "Closed" ? "—" : <Sla item={r}/>}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>
         {!rows.length && <p>{data.rows.length ? "No matching items." : "No work yet. Create a task or send a question to a colleague."}</p>}
-        {rows.map(r => <button key={r.id} aria-pressed={selected === r.id} onClick={() => select(r.id)}>
-          <span><small>{data.unread.includes(r.id) && "● New · "}{r.no} · {r.kind} · {r.priority}</small>
-            <strong>{r.subject}</strong><small>{name(r.creator)} → {name(r.assignee)}</small></span>
-          <span><span className="lc-status" data-state={r.status === "Closed" ? "active" : r.status === "Awaiting approval" ? "draft" : ""}>{r.status}</span>
-            <Sla item={r}/></span>
-        </button>)}
+        <footer>{rows.length} {rows.length === 1 ? "record" : "records"}</footer>
       </section>
       {selected && <aside className="ws-panel ws-detail">
         <div className="ws-bar"><strong>{selected === "new" ? "New task or inquiry" : "Work details"}</strong>
@@ -150,15 +168,19 @@ export function Tasks() {
           e.preventDefault();
           create.mutate({...Object.fromEntries(new FormData(e.currentTarget)), action: "Create"});
         }}>
-          <label>Type<select name="kind"><option>Task</option><option>Inquiry</option></select></label>
+          <details open><summary>General</summary>
+          <label>Type<select name="kind" defaultValue={view === "Inquiries" ? "Inquiry" : "Task"}><option>Task</option><option>Inquiry</option></select></label>
           <label>Subject<input name="subject" required maxLength={160}/></label>
           <label>Details<textarea name="description" rows={4} maxLength={4000}/></label>
+          </details>
+          <details open><summary>Assignment</summary>
           <label>Assign to<select name="assignee" required defaultValue=""><option disabled value="">Choose a colleague</option>
             {choices.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
           {!choices.length && <p>Add another active user before assigning work.</p>}
           <label>Priority<select name="priority">{priorities.map(p => <option key={p}>{p}</option>)}</select></label>
           <label>Due date<input type="date" name="dueDate"/></label>
           <small>Without a due date the response target is {priorities.map(p => `${p} ${slaHours[p]} h`).join(", ")}. Missed targets escalate to both of you, then to administrators.</small>
+          </details>
           {create.error && <p role="alert">{create.error.message}</p>}
           <Button type="submit" appearance="primary" disabled={create.isPending || !choices.length}>Send</Button>
         </form> : <WorkDetail key={selected} id={selected} name={name} unread={data.unread.includes(selected)}/>}
@@ -187,16 +209,19 @@ function WorkDetail({id, name, unread}: {id:string; name:(id:string)=>string; un
   return <>
     <small>{item.no} · {item.kind} · {item.status}</small>
     <h2>{item.subject}</h2>
+    <details open><summary>General</summary>
     <p>{item.description}</p>
     <small>{name(item.creator)} → {name(item.assignee)} · {item.priority}{item.dueDate && " · Due " + item.dueDate}</small>
     <Sla item={item}/>
+    </details>
     <Attachments table={{id:"tasks",caption:"Work item",keyField:"no",fields:[]}} row={{id:item.id}}
       editable={actions.includes("Reply") && item.status !== "Awaiting approval"}/>
-    <h2>Activity</h2>
+    <details open><summary>Activity</summary>
     {history.map(event => <div key={event.id} className="ws-event">
       <small>{event.actorName} · {event.action} · {new Date(event.createdAt).toLocaleString("en-GB")}</small>
       {event.note && <p>{event.note}</p>}
     </div>)}
+    </details>
     {actions.length > 0 && <>
       <label>Response or reason<textarea value={note} onChange={e => setNote(e.target.value)} rows={3} maxLength={4000}/></label>
       <div className="ws-bar">{actions.map(action => <Button key={action} disabled={update.isPending}

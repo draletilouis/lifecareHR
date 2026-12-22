@@ -94,9 +94,10 @@ export function Sales(){
       <h1>Sales</h1>
       <ActionBar label="Sales actions" groups={id?[[{key:"back",caption:"Back to "+pages[view].toLowerCase(),icon:<ArrowLeft20Regular/>,onClick:()=>open(view)}]]:[
         [{key:"new",primary:true,caption:"New sale",icon:<Add20Regular/>,hidden:!write,onClick:()=>open("orders","new")},
-         {key:"client",caption:"New customer",icon:<Add20Regular/>,hidden:!manager,onClick:()=>open("customers","new")},
-         {key:"service",caption:"New service",icon:<Add20Regular/>,hidden:!manager||!user.modules.includes("services"),onClick:()=>open("services","new")}],
-        [{key:"export",caption:"Export CSV",icon:<ArrowDownload20Regular/>,onClick:()=>download("sales-"+view,[head,...shown.map(r=>r.cells)])},
+         {key:"client",menu:"Actions",caption:"New customer",icon:<Add20Regular/>,hidden:!manager,onClick:()=>open("customers","new")},
+         {key:"service",menu:"Actions",caption:"New service",icon:<Add20Regular/>,hidden:!manager||!user.modules.includes("services"),onClick:()=>open("services","new")}],
+        [...(Object.keys(pages) as View[]).filter(v => v !== view && (v !== "tax" || data.tax) && (v !== "services" || user.modules.includes("services"))).map(v => ({key:v, caption:pages[v], menu:"Related" as const, onClick:()=>open(v)})),
+         {key:"export",menu:"Reports",caption:"Export CSV",icon:<ArrowDownload20Regular/>,onClick:()=>download("sales-"+view,[head,...shown.map(r=>r.cells)])},
          {key:"refresh",caption:"Refresh",icon:<ArrowClockwise20Regular/>,onClick:()=>void result.refetch()}]
       ]}/>
       {dirty&&<span className="lc-unsaved">Unsaved changes</span>}
