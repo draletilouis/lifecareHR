@@ -218,8 +218,8 @@ test("upgrading the previous module defaults preserves removals and restrictions
       for(const key of ["attendance","leave","roster"])assert.equal(row.enabled.includes(key),row.enabled.includes("people"));
       assert.ok(row.enabled.includes("transfers"));
       assert.equal(row.enabled.includes("supplies"),row.enabled.includes("people"));
-      for(const key of ["services","expenses","cashbook","deposits","cashflow","deals","restaurant","signatures","reports","communications","enterprise"])assert.ok(row.enabled.includes(key));
-      assert.equal(row.revision,org.slug==="old"?21:20);
+      for(const key of ["services","expenses","cashbook","deposits","cashflow","deals","restaurant","signatures","reports","communications","enterprise","performance","recruitment","lifecycle"])assert.ok(row.enabled.includes(key));
+      assert.equal(row.revision,org.slug==="old"?24:23);
     }
   } finally { await pg.close(); }
 });

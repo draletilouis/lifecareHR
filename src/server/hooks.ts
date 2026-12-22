@@ -1,7 +1,7 @@
 import "server-only";
 import { and, count, eq, inArray, ne, or, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { vendors, contracts, employees, employmentHistory, payProfiles, sessions, users, workItems } from "@/db/schema";
+import { applications, vendors, contracts, employees, employmentHistory, lifecycleCases, payProfiles, performanceGoals, performanceReviews, timeEntries, sessions, users, workItems } from "@/db/schema";
 import { fieldOf, tables, type SessionUser } from "@/shared/meta";
 import { displayValue, kampalaToday, type FieldValue } from "@/shared/validate";
 import { settings } from "./modules";
@@ -88,6 +88,10 @@ const employeeHooks: TableHooks = {
   async beforeDelete(ctx, old) {
     const [profile]=await ctx.tx.select({id:payProfiles.id}).from(payProfiles).where(eq(payProfiles.employee,old.id)).limit(1);
     if(profile)throw new UserError("This employee has payroll history. Set their status to Terminated instead.");
+    for(const [table,column] of [[timeEntries,timeEntries.employee],[performanceGoals,performanceGoals.employee],[performanceReviews,performanceReviews.employee],[lifecycleCases,lifecycleCases.employee],[applications,applications.employee]] as const){
+      const [used]=await ctx.tx.select({n:count()}).from(table).where(eq(column,old.id));
+      if(used.n)throw new UserError("This employee has HR records. Set their status to Terminated instead.");
+    }
     const [{ n: linked }] = await ctx.tx.select({ n: count() }).from(users).where(eq(users.employeeNo, String(old.no)));
     if (linked) throw new UserError(`Employee ${old.no} has a user account. Remove the link on the user first, or set the status to Terminated instead.`);
     const [{ n: reports }] = await ctx.tx.select({ n: count() }).from(employees).where(eq(employees.managerNo, String(old.no)));

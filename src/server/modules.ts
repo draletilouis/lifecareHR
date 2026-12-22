@@ -4,7 +4,7 @@ import { available as depositLeft } from "../shared/deposits.ts";
 import { voidedDocuments } from "./deposits.ts";
 import { stopSharing } from "./communications.ts";
 import { reportCatalogue } from "../shared/reports.ts";
-import { changeLogEntries, deposits, expenseClaims, moduleSettings, payRuns, purchaseOrders, reportSchedules, requisitions, restaurantChecks, sales, salesReturns, stockJournals, transferOrders, workItems } from "../db/schema.ts";
+import { changeLogEntries, deposits, expenseClaims, lifecycleCases, moduleSettings, payRuns, performanceCycles, vacancies, purchaseOrders, reportSchedules, requisitions, restaurantChecks, sales, salesReturns, stockJournals, transferOrders, workItems } from "../db/schema.ts";
 import type { SessionUser } from "../shared/meta.ts";
 import { available, catalogue } from "../shared/modules.ts";
 import { UserError } from "./errors.ts";
@@ -97,6 +97,18 @@ export async function applyModule(db: Db, tenantId: string, actor: string, input
     if(pending&&mod.id==="sales") throw new UserError("Approve or reject pending sales returns before removing Sales.",409);
     const open=await db.select({lines:sales.lines}).from(sales).where(inArray(sales.status,["Quote","Draft","Released"]));
     if(mod.id==="services"&&open.some(s=>s.lines.some(l=>l.service))) throw new UserError("Post or cancel open sales with service lines before removing Services.",409);
+  }
+  if(!input.enabled&&mod.id==="performance"){
+    const [open]=await db.select({name:performanceCycles.name}).from(performanceCycles).where(eq(performanceCycles.status,"Open")).limit(1);
+    if(open) throw new UserError("Close the review cycle "+open.name+" before removing Performance.",409);
+  }
+  if(!input.enabled&&mod.id==="recruitment"){
+    const [open]=await db.select({no:vacancies.no}).from(vacancies).where(eq(vacancies.status,"Open")).limit(1);
+    if(open) throw new UserError("Close vacancy "+open.no+" before removing Recruitment.",409);
+  }
+  if(!input.enabled&&mod.id==="lifecycle"){
+    const [open]=await db.select({no:lifecycleCases.no}).from(lifecycleCases).where(and(eq(lifecycleCases.kind,"Leaving"),inArray(lifecycleCases.status,["Requested","Open"]))).limit(1);
+    if(open) throw new UserError("Finish or cancel "+open.no+" before removing Joining & leaving.",409);
   }
   if(!input.enabled&&mod.id==="restaurant"){
     const [open]=await db.select({id:restaurantChecks.id}).from(restaurantChecks).where(eq(restaurantChecks.status,"Open")).limit(1);

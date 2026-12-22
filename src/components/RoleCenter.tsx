@@ -7,7 +7,7 @@ import { Add20Regular, ArrowRight16Regular, ChevronDown16Regular, MoreHorizontal
 import { useQuery } from "@tanstack/react-query";
 import { accessTo, fieldOf, navHref, pages, tables, type CueDef } from "@/shared/meta";
 import { displayValue } from "@/shared/validate";
-import { canSeeStock, payrollAccess } from "@/shared/modules";
+import { canSeeStock, catalogue, payrollAccess } from "@/shared/modules";
 import { request, useList } from "@/lib/api";
 import { useRole, useUser } from "./AppShell";
 import s from "./RoleCenter.module.css";
@@ -197,14 +197,18 @@ function Reviews() {
   const pay = useQuery({ queryKey: ["payroll",user.tenantId,user.id,user.moduleRevision,"queue"], enabled: payroll,
     queryFn: () => request<{count:number;status:string}>("/api/payroll?view=queue") });
   const pending = Object.entries(queue.data ?? {}).filter(([,count]) => count > 0);
-  if (!pending.length && !pay.data?.count && !queue.error && !pay.error) return null;
+  const hr = useQuery({ queryKey: ["hr-queue",user.tenantId,user.id,user.moduleRevision], enabled: ["performance","recruitment","lifecycle"].some(m => user.modules.includes(m)),
+    queryFn: () => request<Record<string,number>>("/api/hr-queue"), refetchInterval: 60000 });
+  const people = Object.entries(hr.data ?? {}).filter(([,count]) => count > 0);
+  if (!pending.length && !pay.data?.count && !people.length && !queue.error && !pay.error && !hr.error) return null;
   return <section>
     <h3>Awaiting review</h3>
-    {(queue.error || pay.error) && <p role="alert">Some review counts are unavailable.</p>}
+    {(queue.error || pay.error || hr.error) && <p role="alert">Some review counts are unavailable.</p>}
     {pending.map(([tab,count]) =>
       <Link key={tab} className={s.line} href={"/p/" + (tab === "Requests" ? "leave" : tab === "Corrections" ? "attendance" : "roster") + "?review=" + tab}>
         {tab === "Requests" ? "Leave requests" : tab === "Corrections" ? "Attendance corrections" : tab} <span>{count}</span>
       </Link>)}
+    {people.map(([page,count]) => <Link key={page} className={s.line} href={"/p/" + page}>{catalogue.find(m => m.id === page)!.name} <span>{count}</span></Link>)}
     {!!pay.data?.count && <Link className={s.line} href={"/p/payroll?status=" + encodeURIComponent(pay.data.status)}>
       {pay.data.status === "Approved" ? "Payroll ready to post" : "Payroll awaiting approval"} <span>{pay.data.count}</span>
     </Link>}

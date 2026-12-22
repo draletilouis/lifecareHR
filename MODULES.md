@@ -112,6 +112,8 @@ Each bold name is an independently selectable module unless marked Core. Require
 
 ### 2. Deliver workflows in testable releases
 
+Releases A to G are built, and so are Performance, Recruitment and lifecycle. The [README](README.md) describes how each works. Payroll still needs its owner's confirmation and a parallel run before live use ([PAYROLL.md](PAYROLL.md)).
+
 | Release | Deliverable | Exit demonstration |
 | --- | --- | --- |
 | A | Core controls above | Remove and restore Contracts for just one sample tenant. Existing users keep their roles and history. |

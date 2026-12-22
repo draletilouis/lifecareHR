@@ -1,13 +1,12 @@
-import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
+import { databaseReady } from "@/db/ready";
 
 export const dynamic = "force-dynamic";
 
-/** Health check for the hosting platform: ready once the database answers. Reveals nothing else. */
+/** Health check for the hosting platform: ready once the database answers with this version's migrations applied. Reveals nothing else. */
 export async function GET() {
   try {
-    const db = await getDb();
-    await db.execute(sql`select 1`);
+    if (!await databaseReady(await getDb())) throw new Error("The database is missing migrations. Run npm run db:migrate.");
     return Response.json({ ok: true }, { headers: { "cache-control": "no-store" } });
   } catch (e) {
     console.error("Readiness check failed:", e);

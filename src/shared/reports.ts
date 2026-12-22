@@ -16,6 +16,8 @@ export const reportCatalogue: ReportDef[] = [
   { id: "stock", name: "Stock value & reorder", description: "What is in store, its value and what to reorder.", sources: ["inventory"], dated: false, access: u => canSeeStock(u) },
   { id: "pipeline", name: "Deals pipeline", description: "Open deals by stage with expected value.", sources: ["deals"], dated: false, access: u => canDeals(u) && stockAccess(u) === "manager" },
   { id: "contracts", name: "Contracts ending", description: "Active contracts expired or ending within 90 days.", sources: ["contracts"], dated: false, access: hr },
+  { id: "leave-balances", name: "Leave balances", description: "Days allocated, taken, requested and left this year.", sources: ["people", "leave"], dated: false, access: hr },
+  { id: "pending-approvals", name: "Pending approvals", description: "Every request, claim and review waiting on someone, oldest first.", sources: ["people"], dated: false, access: hr },
   { id: "headcount", name: "Headcount by department", description: "Employees by department and status.", sources: ["people"], dated: false, access: hr },
 ];
 export const reportOf = (id: unknown) => reportCatalogue.find(r => r.id === id);

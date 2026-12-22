@@ -3,11 +3,12 @@ import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { and, desc, eq } from "drizzle-orm";
-import { withTenant, type Db } from "@/db/client";
-import { attachments, changeLogEntries } from "@/db/schema";
+import { getDb, withTenant, type Db } from "@/db/client";
+import { applications, attachments, changeLogEntries } from "@/db/schema";
 import type { SessionUser } from "@/shared/meta";
 import { UserError } from "./errors";
 import { assertAttachmentAccess } from "./records";
+import { applyPublicly } from "./recruitment";
 import { cleanFileName, sniffType } from "./fileTypes";
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -82,6 +83,29 @@ export async function addAttachment(user: SessionUser, tableId: string, recordId
     });
   } catch (e) {
     await unlink(fullPath).catch(() => undefined); // no orphan file when the database refuses
+    throw e;
+  }
+}
+
+/** A CV sent with a public application. The application and its file are kept together or not at all. */
+export async function applyWithFile(org: string, input: Record<string, unknown>, file: File | null) {
+  const db = await getDb();
+  if (!file || !file.size) return applyPublicly(db, org, input);
+  if (file.size > 5 * 1024 * 1024) throw new UserError("Your CV can be at most 5 MB.");
+  const buf = Buffer.from(await file.arrayBuffer()), type = sniffType(buf, file.name);
+  if (!type || !["pdf", "docx"].includes(type.ext.replace(".", ""))) throw new UserError("Send your CV as a PDF or Word (.docx) file.");
+  let fullPath = "";
+  try {
+    return await applyPublicly(db, org, input, async (tx, id) => {
+      const [{ tenantId }] = await tx.select({ tenantId: applications.tenantId }).from(applications).where(eq(applications.id, id));
+      const storageKey = `${tenantId}/${randomUUID()}`;
+      fullPath = path.join(storageDir(), storageKey);
+      await mkdir(path.dirname(fullPath), { recursive: true });
+      await writeFile(fullPath, buf, { flag: "wx" });
+      await tx.insert(attachments).values({ tableId: "applications", recordId: id, fileName: cleanFileName(file.name, type.ext), contentType: type.contentType, size: buf.length, sha256: createHash("sha256").update(buf).digest("hex"), storageKey, uploadedBy: "Careers page" });
+    });
+  } catch (e) {
+    if (fullPath) await unlink(fullPath).catch(() => undefined);
     throw e;
   }
 }

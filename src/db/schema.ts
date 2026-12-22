@@ -1,6 +1,6 @@
 import { defaultModules } from "../shared/modules.ts";
 import { sql } from "drizzle-orm";
-import { bigint, jsonb, serial, boolean, date, index, integer, pgSchema, pgTable, text, timestamp, unique, uuid, varchar } from "drizzle-orm/pg-core";
+import { bigint, jsonb, serial, boolean, date, index, integer, pgSchema, pgTable, primaryKey, text, timestamp, unique, uuid, varchar } from "drizzle-orm/pg-core";
 
 // Every table has a surrogate id plus a user-facing key (code / no.), like Business Central's SystemId + primary key.
 const audit = {
@@ -708,3 +708,47 @@ export const commissions=platform.table("commissions",{
   paymentId:uuid("payment_id").notNull().references(()=>platformPayments.id),kind:text("kind").notNull(),amount:amount("amount"),status:text("status").notNull().default("Pending"),
   reference:text("reference").notNull().default(""),decidedBy:text("decided_by").notNull().default(""),...audit,
 },t=>[unique().on(t.paymentId,t.kind)]);
+
+// ---------- Performance, recruitment, joining and leaving ----------
+
+export const performanceCycles=pgTable("performance_cycles",{
+  id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),name:text("name").notNull(),starts:date("starts").notNull(),ends:date("ends").notNull(),
+  status:text("status").notNull().default("Open"),goalShare:integer("goal_share").notNull(),
+  criteria:jsonb("criteria").$type<import("../shared/hr.ts").Criterion[]>().notNull(),revision:integer("revision").notNull().default(0),...audit,
+},t=>[unique().on(t.tenantId,t.name)]);
+export const performanceGoals=pgTable("performance_goals",{
+  id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),cycleId:uuid("cycle_id").notNull().references(()=>performanceCycles.id),
+  employee:uuid("employee").notNull().references(()=>employees.id),kind:text("kind").notNull(),title:text("title").notNull(),detail:text("detail").notNull().default(""),
+  weight:integer("weight").notNull(),due:date("due").notNull(),status:text("status").notNull(),progress:integer("progress").notNull().default(0),
+  measures:jsonb("measures").$type<import("../shared/hr.ts").Measure[]>().notNull().default([]),
+  history:jsonb("history").$type<import("../shared/hr.ts").HrEvent[]>().notNull().default([]),revision:integer("revision").notNull().default(0),...audit,
+},t=>[index("performance_goal_person").on(t.tenantId,t.cycleId,t.employee)]);
+export const performanceReviews=pgTable("performance_reviews",{
+  id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),cycleId:uuid("cycle_id").notNull().references(()=>performanceCycles.id),
+  employee:uuid("employee").notNull().references(()=>employees.id),status:text("status").notNull(),
+  self:jsonb("self").$type<import("../shared/hr.ts").Assessment>(),manager:jsonb("manager").$type<import("../shared/hr.ts").Assessment>(),
+  reviewerId:uuid("reviewer_id"),result:jsonb("result").$type<import("../shared/hr.ts").ReviewResult>(),response:text("response").notNull().default(""),
+  history:jsonb("history").$type<import("../shared/hr.ts").HrEvent[]>().notNull().default([]),revision:integer("revision").notNull().default(0),...audit,
+},t=>[unique().on(t.tenantId,t.cycleId,t.employee)]);
+export const vacancies=pgTable("vacancies",{
+  id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),no:text("no").notNull(),title:text("title").notNull(),departmentCode:text("department_code").notNull().default(""),
+  employment:text("employment").notNull(),places:integer("places").notNull(),description:text("description").notNull(),requirements:text("requirements").notNull().default(""),
+  closesOn:date("closes_on").notNull(),status:text("status").notNull(),isPublic:boolean("is_public").notNull().default(false),requestedBy:uuid("requested_by").notNull(),
+  history:jsonb("history").$type<import("../shared/hr.ts").HrEvent[]>().notNull().default([]),revision:integer("revision").notNull().default(0),...audit,
+},t=>[unique().on(t.tenantId,t.no)]);
+export const applications=pgTable("applications",{
+  id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),no:text("no").notNull(),vacancyId:uuid("vacancy_id").notNull().references(()=>vacancies.id),
+  name:text("name").notNull(),email:text("email").notNull(),phone:text("phone").notNull(),letter:text("letter").notNull().default(""),source:text("source").notNull(),
+  stage:text("stage").notNull().default("New"),interviews:jsonb("interviews").$type<import("../shared/hr.ts").Interview[]>().notNull().default([]),
+  offer:jsonb("offer").$type<import("../shared/hr.ts").Offer>(),employee:uuid("employee").references(()=>employees.id),
+  history:jsonb("history").$type<import("../shared/hr.ts").HrEvent[]>().notNull().default([]),revision:integer("revision").notNull().default(0),...audit,
+},t=>[unique().on(t.tenantId,t.no),index("application_vacancy").on(t.tenantId,t.vacancyId)]);
+export const lifecycleCases=pgTable("lifecycle_cases",{
+  id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),no:text("no").notNull(),employee:uuid("employee").notNull().references(()=>employees.id),
+  kind:text("kind").notNull(),reason:text("reason").notNull().default(""),letter:text("letter").notNull().default(""),day:date("day").notNull(),status:text("status").notNull(),
+  steps:jsonb("steps").$type<import("../shared/hr.ts").Step[]>().notNull().default([]),interview:jsonb("interview").$type<import("../shared/hr.ts").ExitInterview>(),
+  history:jsonb("history").$type<import("../shared/hr.ts").HrEvent[]>().notNull().default([]),revision:integer("revision").notNull().default(0),...audit,
+},t=>[unique().on(t.tenantId,t.no),index("lifecycle_person").on(t.tenantId,t.employee)]);
+export const lifecycleTemplates=pgTable("lifecycle_templates",{
+  tenantId:tenantId(),kind:text("kind").notNull(),steps:jsonb("steps").$type<import("../shared/hr.ts").TemplateStep[]>().notNull(),...audit,
+},t=>[primaryKey({columns:[t.tenantId,t.kind]})]);

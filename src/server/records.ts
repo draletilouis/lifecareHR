@@ -4,6 +4,7 @@ import { inventoryAttachment } from "./inventory";
 import { guard } from "./modules";
 import { workRecord } from "./work";
 import { claimAttachment } from "./expenses";
+import { applicationAttachment } from "./recruitment";
 import { ownership, visibleField } from "@/shared/modules";
 import { notInArray, and, asc, count, desc, eq, gte, ilike, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
@@ -62,10 +63,13 @@ function column(t: PgTable, name: string): PgColumn {
 
 const NONE = sql`false`;
 
+/** What HR reads in the change log. Everything else there is for administrators, including modules added later. */
+const hrTables = ["employees", "departments", "employmentHistory", "vendors", "contracts", "performance", "recruitment", "lifecycle"];
+
 /** Limits which records a user can reach: all, their department, or only their own. */
 function scopeWhere(user: SessionUser, def: TableDef, t: PgTable): SQL | undefined {
   if (def.id === "changeLog") {
-    const hidden = Object.keys(ownership).filter(key => !user.modules.includes(ownership[key]) || (["tasks","inventory","stockJournal","tax","purchases","sales","finance","payroll","attendance","roster","leave"].includes(key) && user.role !== "admin"));
+    const hidden = Object.keys(ownership).filter(key => !user.modules.includes(ownership[key]) || (!hrTables.includes(key) && user.role !== "admin"));
     return hidden.length ? notInArray(changeLogEntries.tableId, hidden) : undefined;
   }
   if (def.id === "noSeries") {
@@ -394,6 +398,7 @@ export async function runAction(user: SessionUser, tableId: string, id: string, 
 export async function assertAttachmentAccess(db: Db, user: SessionUser, tableId: string, recordId: string, write: boolean) {
   if (tableId === "purchases") return purchaseAttachment(db,user,recordId,write);
   if (tableId === "expenses") return claimAttachment(db,user,recordId,write);
+  if (tableId === "applications") return applicationAttachment(db,user,recordId,write);
   if (tableId === "inventory" || tableId === "stockJournal") return inventoryAttachment(db,user,tableId,recordId,write);
   if (tableId === "tasks") {
     await guard(db, user, tableId);

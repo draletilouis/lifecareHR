@@ -57,6 +57,17 @@ Apply migrations through 0019 in journal order. The local demo migrates automati
 
 For the local demo, Grace can allocate annual days, Joel can submit a leave request, Ruth can review Nursing requests and Grace can give final approval. Use `tests/time-smoke.mjs` only on disposable sample data.
 
+## Performance, recruitment, joining and leaving
+
+Migration 0026 adds three modules and turns them on for every organisation. Performance and **Joining & leaving** need People. Nobody decides on their own record in any of them, administrators included.
+
+- **Performance.** HR opens a cycle with a weighted scorecard and says how much goals count. Goals, KPIs and OKRs are agreed with the line manager and carry measured progress. A review goes from self assessment to the manager, then to someone else in HR, and only then to the employee, who sees no score before it is shared. Closing a cycle cancels unfinished reviews.
+- **Recruitment.** Department heads request vacancies and HR opens them. A vacancy appears at `/careers/<organisation short name>` only when HR ticks **Show on the public careers page**. Applicants can attach one PDF or Word CV of up to 5 MB. Interviewers see the applicant and their own scores. An offer needs an interview score, and a second person in HR confirms the hire, which creates the employee and starts the induction. No email is sent. **Erase personal details** clears a rejected or withdrawn application once its files are removed.
+- **Joining & leaving.** Checklists for HR, the manager and the employee, which HR edits under **Checklists**. Staff resign here and can withdraw until HR accepts. Only the employee and HR read the exit interview. **Finish and end employment** works on or after the last day when every step is done. It does not block the sign-in account, and the page says when one is still active.
+- **Reports** adds Leave balances and Pending approvals. Home counts what waits for you in every module, including leave requests. Leave keeps its own approval by the department head and then HR.
+
+Run `node tests/hr-growth-smoke.mjs` against a disposable demo.
+
 ## Navigation and monthly payroll
 
 Apply migrations 0016 and 0017 in order after 0015 before upgrading a PostgreSQL installation. The local demo migrates automatically. **Work** contains tasks and personal payslips. **People** groups employee records, contracts and payroll. **Operations** opens Inventory, Sales and Purchases. **Finance** groups Accounts, Banking, Assets, Tax and Reports. Administration contains Users, numbering, modules and audit. Use Alt+Q or All menus to reach permitted pages directly.
@@ -177,7 +188,7 @@ The inventory workspace fetches the organisation’s inventory and ledger togeth
 
 ## Hosting on Railway
 
-`.railway/railway.ts` describes the whole Railway project (app service, Postgres, volume, domain). The app builds with `npm run build`, runs `npm run db:migrate` before each release, starts with `npm run start` and waits for `/api/ready` to answer before switching traffic. Railway no longer reads `railway.json`. After changing the file, preview with `railway config plan` and apply with `railway config apply`. The file lists every resource in the project, and an apply deletes any resource left out of it. The service needs:
+`.railway/railway.ts` describes the whole Railway project (app service, Postgres, volume, domain). The app builds with `npm run build`, runs `npm run db:migrate` before each release, starts with `npm run start` and waits for `/api/ready` before switching traffic. That address answers 200 only when the database holds every migration of the running version. Railway no longer reads `railway.json`. After changing the file, preview with `railway config plan` and apply with `railway config apply`. The file lists every resource in the project, and an apply deletes any resource left out of it. The service needs:
 
 - `DATABASE_URL`: the Railway PostgreSQL connection (a reference to the Postgres service's variable).
 - `STORAGE_DIR`: a folder on a Railway volume for attached files, for example the volume's mount path.
@@ -198,6 +209,8 @@ npm run typecheck
 npm test
 npm run build
 ```
+
+The browser tests in `tests/*-smoke.mjs` each need a fresh demo server. `stock-requests-smoke.mjs` covers Transfers and Department supplies. `cash-smoke.mjs` covers Expenses, Cashbook, Deposits and Cash flow.
 
 ## How the framework works
 

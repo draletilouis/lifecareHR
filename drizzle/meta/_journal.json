@@ -183,6 +183,13 @@
       "when": 1797925053157,
       "tag": "0025_release_g",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797926208948,
+      "tag": "0026_hr_growth",
+      "breakpoints": true
     }
   ]
 }

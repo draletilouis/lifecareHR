@@ -63,3 +63,7 @@
 .pc label.pc-check input { width:auto; }
 .pc main > .pc-plain,.pc .pc-plain .pc-card { padding:0; border:0; margin-bottom:28px; }
 .pc main > .pc-plain { margin-top:16px; }
+.pc-job { margin-bottom:20px; max-width:820px; }
+.pc-job h2 { margin:0; }
+.pc-text { white-space:pre-wrap; overflow-wrap:anywhere; }
+.pc textarea { width:100%; box-sizing:border-box; font:inherit; font-weight:400; padding:9px; border:1px solid #98a8ba; border-radius:4px; }

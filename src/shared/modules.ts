@@ -19,6 +19,9 @@ export const catalogue = [
   { id:"attendance", name:"Attendance", description:"Biometric CSV imports, clocking, daily registers and corrections.", requires:["people"] },
   { id:"leave", name:"Leave", description:"Requests, cover, approvals, annual allowances and ledger.", requires:["people"] },
   { id:"roster", name:"Duty roster", description:"Shift planning, publication and swaps.", requires:["people"] },
+  { id: "performance", name: "Performance", description: "Goals, KPIs and OKRs, review cycles with a weighted scorecard, and results shared after a second check.", requires: ["people"] },
+  { id: "recruitment", name: "Recruitment", description: "Vacancies, a public careers page you switch on per vacancy, applications, interviews, offers and hiring into People.", requires: [] },
+  { id: "lifecycle", name: "Joining & leaving", description: "Induction checklists, resignations, exit checklists and exit interviews.", requires: ["people"] },
   { id: "expenses", name: "Expense claims", description: "Staff claim money spent for the organisation with receipts. Someone else approves, Finance reimburses.", requires: [] },
   { id: "deposits", name: "Deposits", description: "Customer and supplier deposits and opening balances: receipts, application to invoices and refunds approved by a second person.", requires: [] },
   { id: "cashbook", name: "Cashbook", description: "Cash and bank accounts with running balances: receipts, payments and transfers between funds.", requires: ["finance"] },
@@ -33,6 +36,7 @@ export const defaultModules = catalogue.map(mod => mod.id);
 
 export const ownership: Record<string, string> = {
   attendance:"attendance", leave:"leave", roster:"roster",
+  performance: "performance", recruitment: "recruitment", lifecycle: "lifecycle",
   employees: "people", departments: "people", employmentHistory: "people",
   vendors: "contracts", contracts: "contracts", tasks: "tasks", inventory: "inventory", transfers: "transfers", requisitions: "supplies", services: "services", expenses: "expenses", cashbook: "cashbook", deposits: "deposits", budgets: "cashflow", deals: "deals", restaurant: "restaurant", signatures: "signatures", reports: "reports", communications: "communications", enterprise: "enterprise", stockJournal: "inventory", tax:"tax", purchases:"purchases", sales:"sales", finance:"finance", payroll:"payroll",
 };
@@ -111,6 +115,16 @@ export function canDeposits(user:SessionUser){
 export function payrollAccess(u:SessionUser){
   return u.modules.includes("payroll")&&u.modules.includes("people")?u.payrollRole||"":"";
 }
+// Everyone with a staff record has goals and a checklist of their own. Recruitment is for HR, heads of department and interviewers.
+export function canPerform(user:SessionUser){
+  return user.modules.includes("performance")&&user.modules.includes("people")&&(!!user.employeeNo||["admin","hr"].includes(user.role));
+}
+export function canLifecycle(user:SessionUser){
+  return user.modules.includes("lifecycle")&&user.modules.includes("people")&&(!!user.employeeNo||["admin","hr"].includes(user.role));
+}
+export function canRecruit(user:SessionUser){
+  return user.modules.includes("recruitment");
+}
 export function moduleRole(user: SessionUser): RoleDef {
   const role = roles[user.role];
   const visible = (item: { page: string; query?: Record<string,string> }) =>
@@ -148,6 +162,8 @@ export function moduleRole(user: SessionUser): RoleDef {
     if(user.employeeNo) work.items.push({page,caption:"My "+caption.toLowerCase(),query:{scope:"me"}});
     if(user.role!=="staff") people.items.push({page,caption});
   }
+  const staffPages=[...(canPerform(user)?[{page:"performance",caption:"Performance"}]:[]),...(canRecruit(user)?[{page:"recruitment",caption:"Recruitment"}]:[]),...(canLifecycle(user)?[{page:"lifecycle",caption:"Joining & leaving"}]:[])];
+  (user.role==="staff"?work:people).items.push(...staffPages);
   if(payrollAccess(user)&&user.payrollRole!=="pay"){
     people.items.push({page:"payroll",caption:"Payroll"});
     actions.push({page:"payroll",caption:"Payroll"});

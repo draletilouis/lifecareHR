@@ -14,6 +14,7 @@ import { UserError } from "./errors.ts";
 import { readFinance } from "./finance.ts";
 import { calendarDay, futureDay, oneOf, sameRevision, text, validId, type Input } from "./input.ts";
 import { readInventory } from "./inventory.ts";
+import { leaveBalances, pendingApprovals } from "./hrReports.ts";
 import { guard, settings } from "./modules.ts";
 import { SYSTEM_ACTOR } from "./work.ts";
 
@@ -96,6 +97,8 @@ export async function buildReport(db: Db, user: SessionUser, id: string, from: s
     const list = await db.select().from(contracts).where(and(eq(contracts.status, "active"), lte(contracts.endDate, until))).orderBy(asc(contracts.endDate));
     return { title, period, head: ["Contract", "Party", "Title", "Ends", "State"], rows: list.map(c => [c.no, c.partyName, c.title, c.endDate ?? "", (c.endDate ?? "") < today ? "Expired" : "Ending"]) };
   }
+  if (id === "leave-balances") return { title, period, ...await leaveBalances(db) };
+  if (id === "pending-approvals") return { title, period, ...await pendingApprovals(db, user) };
   const people = await db.select({ department: employees.departmentCode, status: employees.status }).from(employees);
   const groups = [...new Set(people.map(p => p.department ?? ""))].sort(), statuses = [...new Set(people.map(p => p.status))].sort();
   const row = (list: typeof people): Cell[] => [...statuses.map(s => list.filter(p => p.status === s).length), list.length];

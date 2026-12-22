@@ -49,7 +49,7 @@ try{
   await login("daniel");
   await page.getByRole("heading", { name: "Activities", exact: true }).waitFor();
   await audit("home");
-  const routes="employees departments employment-history contracts employee-contracts vendor-contracts vendors tasks transfers supplies expenses cashbook deposits cashflow attendance leave roster payroll payslips inventory purchases sales deals restaurant signatures communications reports enterprise linked-transfers finance modules users no-series change-log".split(" ");
+  const routes="employees departments employment-history contracts employee-contracts vendor-contracts vendors tasks transfers supplies expenses cashbook deposits cashflow attendance leave roster performance recruitment lifecycle payroll payslips inventory purchases sales deals restaurant signatures communications reports enterprise linked-transfers finance modules users no-series change-log".split(" ");
   for(const route of routes){
     console.log(route);
     await page.goto("/p/"+route);
