@@ -1,9 +1,10 @@
 import "server-only";
-import { and, count, eq, inArray, ne, or } from "drizzle-orm";
+import { and, count, eq, inArray, ne, or, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { vendors, contracts, employees, employmentHistory, payProfiles, sessions, users, workItems } from "@/db/schema";
 import { fieldOf, tables, type SessionUser } from "@/shared/meta";
 import { displayValue, kampalaToday, type FieldValue } from "@/shared/validate";
+import { settings } from "./modules";
 import { getNextNo } from "./noSeries";
 import { UserError } from "./errors";
 import { addDays, expiryText } from "@/shared/contracts";
@@ -111,11 +112,24 @@ const departmentHooks: TableHooks = {
   },
 };
 
+/** The organisation's plan can cap active users. One at a time per organisation, so two people cannot both take the last place. */
+async function userPlace(ctx: HookCtx) {
+  const { userLimit } = await settings(ctx.tx);
+  if (!userLimit) return;
+  await ctx.tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${ctx.user.tenantId}, 1))`);
+  const [{ n }] = await ctx.tx.select({ n: count() }).from(users).where(eq(users.blocked, false));
+  if (n >= userLimit) throw new UserError(`Your plan allows ${userLimit} active users. Block an account you no longer need, or ask Lefori to change the plan.`, 409);
+}
+
 const userHooks: TableHooks = {
+  async beforeInsert(ctx, values) {
+    if (!values.blocked) await userPlace(ctx);
+  },
   computed(row) {
     return { hasPassword: !!row.passwordHash };
   },
   async beforeModify(ctx, old, field, value) {
+    if (field === "blocked" && !value && old.blocked) await userPlace(ctx);
     const self = old.id === ctx.user.id;
     if (self && field === "blocked" && value) throw new UserError("You cannot block your own account.", 400, field);
     if (self && field === "role" && value !== "admin") throw new UserError("You cannot remove your own administrator role.", 400, field);

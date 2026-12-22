@@ -64,7 +64,7 @@ export async function postLines(db:Db, doc:Journal, items:Item[], actor:string, 
     for (const source of candidates) {
       if (!remaining) break;
       // Stock already on the road may expire there: it can still be received, rejected or written off.
-      if (expired(source.expiry,postingDate) && ["Issue","Transfer"].includes(doc.kind) && !doc.location.startsWith("TRANSIT/")) continue;
+      if (expired(source.expiry,postingDate) && ["Issue","Transfer","Linked dispatch"].includes(doc.kind) && !doc.location.startsWith("TRANSIT/")) continue;
       const qty = Math.min(remaining,source.balance);
       if (!qty) continue;
       const value = portion(source,qty);

@@ -80,6 +80,7 @@ export async function seedTenant(db: Db, opts: { admin?: { email: string; passwo
   // Every number series the modules need; added one by one so new modules extend older installations.
   const series = [
     { code:"CUSTOMER",description:"Customers",prefix:"C-",digits:5 },
+    { code:"XTRANSFER",description:"Linked transfers",prefix:"LT-",digits:5,yearly:true },
     { code:"GL",description:"General journals",prefix:"GL-",digits:5,yearly:true },
     { code:"SO",description:"Sales documents",prefix:"SO-",digits:5,yearly:true },
     { code:"SI",description:"Posted sales invoices",prefix:"SI-",digits:5,yearly:true },

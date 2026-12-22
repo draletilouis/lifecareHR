@@ -4,7 +4,7 @@ import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { and, eq, gt, sql } from "drizzle-orm";
 import { getDb, usesSampleDatabase, withTenant } from "@/db/client";
-import { employees, sessions, users } from "@/db/schema";
+import { employees, enterpriseAccess, sessions, users } from "@/db/schema";
 import { activeOrganisation, normalizeHost, tenantForHost, type Tenant } from "@/db/tenancy";
 import type { RoleId, SessionUser } from "@/shared/meta";
 import { hashPassword, hashToken, newSessionToken, passwordProblem, verifyPassword } from "./password";
@@ -80,7 +80,9 @@ export async function currentUser(touch = true): Promise<SessionUser | null> {
       await db.update(sessions).set({ lastSeenAt: now }).where(eq(sessions.id, row.sessionId));
     }
     const config = await settings(db);
+    const [linked] = config.enabled.includes("enterprise") ? await db.select({ id: enterpriseAccess.id }).from(enterpriseAccess).where(eq(enterpriseAccess.userId, row.id)).limit(1) : [];
     return {
+      enterprise: !!linked,
       modules: config.enabled,
       moduleRevision: config.revision,
       restrictedModules: config.restricted,

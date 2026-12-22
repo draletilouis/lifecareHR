@@ -50,3 +50,16 @@
 .pc .pc-grid .pc-row {padding-block:10px}
 .pc .pc-grid h3 {color:var(--lc-text);font-weight:600}
 .pc .pc-grid aside button[aria-pressed=true] {background:#e3edfc;box-shadow:inset 4px 0 var(--lc-brand);color:var(--lc-brand)}
+.pc-nav { display:flex; flex-wrap:wrap; gap:4px 18px; margin-bottom:20px; border-bottom:1px solid var(--lc-rule); }
+.pc-nav button { font:inherit; color:#52647b; background:none; border:0; border-bottom:3px solid transparent; padding:8px 0; cursor:pointer; }
+.pc-nav button[aria-current=page] { color:var(--lc-brand); border-color:var(--lc-brand); font-weight:600; }
+.pc-actions[hidden] { display:none; }
+.pc-plain { border:0; margin:0; padding:0; min-width:0; }
+.pc select { width:100%; font:inherit; font-weight:400; padding:9px; border:1px solid #98a8ba; border-radius:4px; background:white; }
+.pc .pc-actions input,.pc .pc-actions select { width:auto; flex:1 1 160px; }
+.pc details { margin-top:8px; max-width:520px; }
+.pc summary { cursor:pointer; color:#1a507c; }
+.pc label.pc-check { display:flex; align-items:center; gap:8px; }
+.pc label.pc-check input { width:auto; }
+.pc main > .pc-plain,.pc .pc-plain .pc-card { padding:0; border:0; margin-bottom:28px; }
+.pc main > .pc-plain { margin-top:16px; }

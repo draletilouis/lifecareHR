@@ -25,6 +25,7 @@ export const catalogue = [
   { id: "cashflow", name: "Cash flow", description: "Monthly budgets against actuals and a cash forecast from funds, receivables, payables and budgets.", requires: ["cashbook"] },
   { id: "reports", name: "Advanced reports", description: "Reports across modules with CSV, Excel and PDF exports, and scheduled reports for chosen people.", requires: [] },
   { id: "communications", name: "External sharing", description: "Links to single documents that expire and can be revoked, and email delivery. Both stay off until an administrator turns them on.", requires: [] },
+  { id: "enterprise", name: "Linked organisations", description: "Share chosen figures with another organisation by agreement, compare them side by side, and act in a shop that allowed it. Removing this ends every link.", requires: [] },
   { id: "tasks", name: "Tasks & Inquiries", description: "Assign work, answer questions, attach evidence and approve results.", requires: [] },
 ];
 
@@ -33,7 +34,7 @@ export const defaultModules = catalogue.map(mod => mod.id);
 export const ownership: Record<string, string> = {
   attendance:"attendance", leave:"leave", roster:"roster",
   employees: "people", departments: "people", employmentHistory: "people",
-  vendors: "contracts", contracts: "contracts", tasks: "tasks", inventory: "inventory", transfers: "transfers", requisitions: "supplies", services: "services", expenses: "expenses", cashbook: "cashbook", deposits: "deposits", budgets: "cashflow", deals: "deals", restaurant: "restaurant", signatures: "signatures", reports: "reports", communications: "communications", stockJournal: "inventory", tax:"tax", purchases:"purchases", sales:"sales", finance:"finance", payroll:"payroll",
+  vendors: "contracts", contracts: "contracts", tasks: "tasks", inventory: "inventory", transfers: "transfers", requisitions: "supplies", services: "services", expenses: "expenses", cashbook: "cashbook", deposits: "deposits", budgets: "cashflow", deals: "deals", restaurant: "restaurant", signatures: "signatures", reports: "reports", communications: "communications", enterprise: "enterprise", stockJournal: "inventory", tax:"tax", purchases:"purchases", sales:"sales", finance:"finance", payroll:"payroll",
 };
 
 export function available(enabled: string[], table: string) {
@@ -83,6 +84,11 @@ export function canSign(user:SessionUser){
 }
 export function canShare(user:SessionUser){
   return user.modules.includes("communications")&&(user.role==="admin"||(stockAccess(user)==="manager"&&(canSell(user)||canPurchase(user))));
+}
+
+// Administrators manage links. Anyone else opens only the linked organisations they were given.
+export function canEnterprise(user:SessionUser){
+  return user.modules.includes("enterprise")&&(user.role==="admin"||!!user.enterprise);
 }
 
 export function canFinance(user:SessionUser){
@@ -162,6 +168,7 @@ export function moduleRole(user: SessionUser): RoleDef {
   if(canRequisition(user)&&!canSeeStock(user)) work.items.push({page:"supplies",caption:"Department supplies"});
   if(user.modules.includes("expenses")) work.items.push({page:"expenses",caption:"Expense claims"});
   if(canReports(user)) work.items.push({page:"reports",caption:"Reports"});
+  if(canEnterprise(user)) (user.role==="admin"?admin:work).items.push({page:"enterprise",caption:"Linked organisations"});
   if(work.items.length) areas.push(work);
   if(people.items.length) areas.push(people);
   if(operations.length){

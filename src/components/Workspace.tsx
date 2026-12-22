@@ -13,6 +13,20 @@ import { transitions, priorities, slaHours, slaState, slaTarget, type Assignment
 import { request } from "@/lib/api";
 import "./workspace.css";
 
+interface SupportImport { id: string; kind: string; note: string; rows: Record<string, string>[]; status: string; preparedBy: string }
+/** Lists prepared by Lefori support. The administrator reads the rows before anything is created. */
+function SupportImports() {
+  const qc = useQueryClient(), query = useQuery({ queryKey: ["support-imports"], queryFn: () => request<{ imports: SupportImport[] }>("/api/support-imports") });
+  const decide = useMutation({ mutationFn: (body: { id: string; decision: string }) => request("/api/support-imports", { method: "POST", body: JSON.stringify(body) }), onSettled: () => { void qc.invalidateQueries({ queryKey: ["support-imports"] }); void qc.invalidateQueries({ queryKey: ["inventory"] }); } });
+  const waiting = query.data?.imports.filter(i => i.status === "Waiting") ?? [];
+  if (!waiting.length) return null;
+  return <section className="ws-panel ws-detail"><h2>Lists prepared by Lefori support</h2>{decide.error && <p role="alert">{decide.error.message}</p>}
+    {waiting.map(i => { const head = Object.keys(i.rows[0]); return <div key={i.id}><p><strong>{i.rows.length} {i.kind.toLowerCase()}</strong> · {i.note} · {i.preparedBy}</p>
+      <div className="sp-scroll" style={{ maxHeight: 260 }}><table className="sp-table" aria-label={"Rows to create"}><thead><tr>{head.map(h => <th key={h}>{h}</th>)}</tr></thead><tbody>{i.rows.map((r, n) => <tr key={n}>{head.map(h => <td key={h}>{r[h]}</td>)}</tr>)}</tbody></table></div>
+      <div className="ws-bar"><Button appearance="primary" disabled={decide.isPending} onClick={() => decide.mutate({ id: i.id, decision: "Accept" })}>Accept and create</Button><Button disabled={decide.isPending} onClick={() => decide.mutate({ id: i.id, decision: "Decline" })}>Decline</Button></div></div>; })}
+  </section>;
+}
+
 export function Modules() {
   const user = useUser();
   const [selected, select] = useState("");
@@ -38,6 +52,7 @@ export function Modules() {
         <button key={state} type="button" aria-pressed={filter === state} onClick={() => {setFilter(state); select("");}}>{state}</button>)}
       <Link href="/p/change-log?f.tableId=modules">Change history</Link></div>
     <p>Changes apply to everyone at <strong>{user.tenantName}</strong>. Removing a module hides it and keeps its records for later.</p>
+    <SupportImports/>
     <section className="ws-panel">
       {filter === "All" && !search.trim() && <div className="ws-module"><div><h2>Core</h2>Accounts, permissions, numbering, audit and organisation setup.</div><span className="lc-status">Always on</span></div>}
       {!matches.length && <p>No modules match these filters.</p>}

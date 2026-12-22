@@ -8,28 +8,14 @@ import { Button } from "@fluentui/react-components";
 import { LeforiMark } from "@/components/LeforiMark";
 import { catalogue } from "@/shared/modules";
 import type { directory, recentChanges } from "@/server/platform";
+import { api, type Payload } from "./console";
+import { Operations } from "./Operations";
 import "./platform.css";
 
 type Directory = Awaited<ReturnType<typeof directory>>;
 type Organisation = Directory["organisations"][number];
 type History = Awaited<ReturnType<typeof recentChanges>>;
-type Payload = Record<string,unknown>;
 type Confirm = {title:string; message:string; button:string; data:Payload};
-
-async function api<T>(body?:Payload, suffix=""): Promise<T> {
-  const response = await fetch("/platform/api"+suffix,{
-    method:body ? "POST" : "GET", cache:"no-store",
-    headers:{"content-type":"application/json","x-lefori-console":"1"},
-    body:body ? JSON.stringify(body) : undefined,
-  });
-  const result = await response.json();
-  if (!response.ok) {
-    if (response.status === 401 && !body && !suffix) return null as T;
-    if (response.status === 401 && body?.action !== "login") window.location.replace("/platform");
-    throw new Error(result.error || "Could not complete this request.");
-  }
-  return result;
-}
 
 function HistoryList({id}: {id:string}) {
   const history = useQuery({queryKey:["platform-history",id],queryFn:()=>api<History>(undefined,"?history="+id),retry:false});
@@ -76,6 +62,7 @@ export function PlatformConsole({demo,domain}: {demo:boolean;domain:string}) {
   const qc = useQueryClient();
   const result = useQuery({queryKey:["platform"],queryFn:()=>api<Directory|null>(),retry:false,staleTime:0,refetchOnWindowFocus:false});
   const data = result.data;
+  const [area,setArea] = useState("Organisations");
   const [selected,setSelected] = useState("");
   const [search,setSearch] = useState("");
   const [edit,setEdit] = useState<"create"|"rename"|null>(null);
@@ -126,9 +113,12 @@ export function PlatformConsole({demo,domain}: {demo:boolean;domain:string}) {
         <a href="/signin">Organisation sign-in</a>
       </form> :
       <main>
+        <nav className="pc-nav" aria-label="Platform areas">{["Organisations","Registrations","Billing","Growth","Support","Service","Team"].map(a=>
+          <button key={a} type="button" aria-current={area===a?"page":undefined} disabled={busy} onClick={()=>{reset();setArea(a);}}>{a}</button>)}</nav>
+        {area !== "Organisations" ? <><h1>{area}</h1><Operations key={area} view={area}/></> : <>
         <div className="pc-top"><div><h1>Organisations</h1><small>{active} active · {organisations.length-active} suspended</small></div>
           <ActionBar label="Organisation actions" groups={[[
-            {key:"new",caption:"New organisation",primary:true,disabled:busy,icon:<Add20Regular/>,onClick:()=>{reset();setEdit("create");}},
+            ...(data.owner ? [{key:"new",caption:"New organisation",primary:true,disabled:busy,icon:<Add20Regular/>,onClick:()=>{reset();setEdit("create");}}] : []),
             {key:"refresh",caption:"Refresh",disabled:busy,icon:<ArrowClockwise20Regular/>,onClick:()=>{reset();void result.refetch();void qc.invalidateQueries({queryKey:["platform-history"]});}}
           ]]}/></div>
         <div className="pc-grid">
@@ -159,7 +149,7 @@ export function PlatformConsole({demo,domain}: {demo:boolean;domain:string}) {
             </form> : org && <>
               <section className="pc-card">
                 <div className="pc-top"><div><h2>{org.name}</h2><small>Organisation code <strong>{org.slug}</strong> · {org.status}{address(org)!==org.slug && " · "+address(org)}</small></div>
-                  <div className="pc-actions"><Button disabled={busy} onClick={()=>{reset();setEdit("rename");}}>Rename</Button>
+                  <div className="pc-actions" hidden={!data.owner}><Button disabled={busy} onClick={()=>{reset();setEdit("rename");}}>Rename</Button>
                     <Button disabled={busy} onClick={()=>{
                       const suspend = org.status==="active";
                       reset(); setSelected(org.id); ask({title:suspend?"Suspend organisation":"Reactivate organisation",button:suspend?"Suspend":"Reactivate",
@@ -175,12 +165,12 @@ export function PlatformConsole({demo,domain}: {demo:boolean;domain:string}) {
                 </div>}
                 <h3>Modules</h3>
                 <div className="pc-row"><strong>Core</strong><span className="lc-status">Always on</span></div>
-                <div inert={busy}>{catalogue.map(m=><ModuleRow key={m.id} mod={m} org={org} ask={c=>{reset();setSelected(org.id);ask(c);}}/>)}</div>
+                <div inert={busy || !data.owner}>{catalogue.map(m=><ModuleRow key={m.id} mod={m} org={org} ask={c=>{reset();setSelected(org.id);ask(c);}}/>)}</div>
               </section>
               <HistoryList id={org.id}/>
             </>}
           </div>
-        </div>
+        </div></>}
       </main>}
   </div>;
 }

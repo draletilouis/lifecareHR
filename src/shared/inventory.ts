@@ -1,7 +1,7 @@
 import type { stockItems, stockEntries, stockJournals } from "../db/schema.ts";
 
 export const kinds = ["Opening","Receipt","Issue","Transfer","Count","Positive adjustment","Negative adjustment","Disposal","Return"];
-export const inbound = (kind:string) => ["Opening","Receipt","Positive adjustment","Return"].includes(kind);
+export const inbound = (kind:string) => ["Opening","Receipt","Positive adjustment","Return","Linked receipt"].includes(kind);
 export const autoLot = (kind:string) => ["Issue","Transfer"].includes(kind);
 export const views = {
   items:"Items", journals:"Item journals", lots:"Availability & lots",

@@ -262,6 +262,8 @@ export const moduleSettings = pgTable("module_settings", {
   salesConfig:jsonb("sales_config").$type<import("../shared/sales.ts").SalesConfig>(),
   // External sharing: public links and email, both off until an administrator turns them on.
   commConfig:jsonb("comm_config").$type<import("../shared/communications.ts").CommConfig>(),
+  // Most active users the organisation's plan allows. Set by the platform; empty means no limit.
+  userLimit: integer("user_limit"),
   tenantId: tenantId().primaryKey(),
   restricted: text("restricted").array().notNull().default(sql`ARRAY[]::text[]`),
   enabled: text("enabled").array().notNull().default(defaultModules),
@@ -318,6 +320,9 @@ export const platformAdmins = platform.table("admins", {
   passwordHash: text("password_hash").notNull(),
   failed: integer("failed").notNull().default(0),
   lockedUntil: timestamp("locked_until", {withTimezone: true}),
+  // An owner manages everything. A monitor reads the console and changes nothing.
+  role: text("role").notNull().default("owner"),
+  disabled: boolean("disabled").notNull().default(false),
 });
 
 export const platformSessions = platform.table("sessions", {
@@ -629,3 +634,77 @@ export const messages=pgTable("messages",{
   attempts:integer("attempts").notNull().default(0),nextAt:timestamp("next_at",{withTimezone:true}).notNull().defaultNow(),
   error:text("error").notNull().default(""),sentAt:timestamp("sent_at",{withTimezone:true}),createdBy:text("created_by").notNull(),...audit,
 },t=>[index("message_queue").on(t.tenantId,t.status,t.nextAt)]);
+
+// ---------- Linked organisations ----------
+// Who in this organisation may open a linked one. Row security keeps it inside the organisation that holds the link.
+export const enterpriseAccess=pgTable("enterprise_access",{
+  id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),userId:uuid("user_id").notNull(),linkId:uuid("link_id").notNull(),
+  level:text("level").notNull(),grantedBy:text("granted_by").notNull(),...audit,
+},t=>[unique().on(t.tenantId,t.userId,t.linkId)]);
+// Rows platform support prepared. Nothing is created until the organisation's own administrator accepts them.
+export const supportImports=pgTable("support_imports",{
+  id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),kind:text("kind").notNull(),note:text("note").notNull(),
+  rows:jsonb("rows").$type<Record<string,string>[]>().notNull(),status:text("status").notNull().default("Waiting"),
+  preparedBy:text("prepared_by").notNull(),decidedBy:text("decided_by").notNull().default(""),...audit,
+});
+
+// Everything below lives in the platform schema, which the role tenant work runs as cannot open at all.
+// A link is an agreement: the member offers its data, the holder accepts with a one-time code, either side ends it.
+export const orgLinks=platform.table("org_links",{
+  id:uuid("id").primaryKey().defaultRandom(),member:uuid("member").notNull().references(()=>tenants.id),holder:uuid("holder").references(()=>tenants.id),
+  codeHash:text("code_hash").notNull().unique(),status:text("status").notNull().default("Offered"),grants:text("grants").array().notNull(),
+  expiresOn:date("expires_on").notNull(),offeredBy:text("offered_by").notNull(),acceptedBy:text("accepted_by").notNull().default(""),
+  acceptedAt:timestamp("accepted_at",{withTimezone:true}),endedBy:text("ended_by").notNull().default(""),reason:text("reason").notNull().default(""),
+  revision:integer("revision").notNull().default(0),...audit,
+},t=>[index("org_link_member").on(t.member,t.status),index("org_link_holder").on(t.holder,t.status)]);
+export const consignments=platform.table("consignments",{
+  id:uuid("id").primaryKey().defaultRandom(),no:text("no").notNull(),linkId:uuid("link_id").notNull().references(()=>orgLinks.id),
+  sender:uuid("sender").notNull().references(()=>tenants.id),receiver:uuid("receiver").notNull().references(()=>tenants.id),
+  location:text("location").notNull(),reason:text("reason").notNull(),status:text("status").notNull().default("In transit"),
+  journalId:uuid("journal_id").notNull(),lines:jsonb("lines").$type<import("../shared/enterprise.ts").ConsignmentLine[]>().notNull(),
+  history:jsonb("history").$type<import("../shared/enterprise.ts").ConsignmentEvent[]>().notNull(),
+  revision:integer("revision").notNull().default(0),...audit,
+},t=>[index("consignment_sender").on(t.sender,t.status),index("consignment_receiver").on(t.receiver,t.status)]);
+
+// ---------- Platform operations ----------
+export const platformState=platform.table("state",{key:text("key").primaryKey(),value:jsonb("value").$type<unknown>().notNull(),updatedAt:timestamp("updated_at",{withTimezone:true}).notNull().defaultNow()});
+export const platformAudit=platform.table("audit",{
+  id:uuid("id").primaryKey().defaultRandom(),actor:text("actor").notNull(),action:text("action").notNull(),subject:text("subject").notNull(),
+  detail:text("detail").notNull().default(""),createdAt:timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
+},t=>[index("platform_audit_at").on(t.createdAt)]);
+// Faults grouped by kind and place. Never the message, which can carry personal data.
+export const platformErrors=platform.table("errors",{
+  id:text("id").primaryKey(),name:text("name").notNull(),place:text("place").notNull(),times:integer("times").notNull().default(1),
+  firstAt:timestamp("first_at",{withTimezone:true}).notNull().defaultNow(),lastAt:timestamp("last_at",{withTimezone:true}).notNull().defaultNow(),
+});
+export const agents=platform.table("agents",{
+  id:uuid("id").primaryKey().defaultRandom(),name:text("name").notNull(),contact:text("contact").notNull(),code:text("code").notNull().unique(),
+  rate:integer("rate").notNull(),reward:amount("reward"),active:boolean("active").notNull().default(true),...audit,
+});
+export const registrations=platform.table("registrations",{
+  id:uuid("id").primaryKey().defaultRandom(),name:text("name").notNull(),slug:text("slug").notNull(),contact:text("contact").notNull(),email:text("email").notNull(),
+  phone:text("phone").notNull(),note:text("note").notNull(),agentId:uuid("agent_id").references(()=>agents.id),status:text("status").notNull().default("Pending"),
+  evidence:text("evidence").notNull().default(""),decidedBy:text("decided_by").notNull().default(""),tenantId:uuid("tenant_id").references(()=>tenants.id),
+  verifiedAt:timestamp("verified_at",{withTimezone:true}),provisionedAt:timestamp("provisioned_at",{withTimezone:true}),revision:integer("revision").notNull().default(0),...audit,
+},t=>[index("registration_status").on(t.status,t.createdAt)]);
+export const plans=platform.table("plans",{
+  id:uuid("id").primaryKey().defaultRandom(),name:text("name").notNull().unique(),price:amount("price"),userLimit:integer("user_limit"),active:boolean("active").notNull().default(true),...audit,
+});
+export const subscriptions=platform.table("subscriptions",{
+  tenantId:uuid("tenant_id").primaryKey().references(()=>tenants.id),planId:uuid("plan_id").notNull().references(()=>plans.id),status:text("status").notNull(),
+  renewsOn:date("renews_on").notNull(),agentId:uuid("agent_id").references(()=>agents.id),revision:integer("revision").notNull().default(0),...audit,
+});
+export const platformPayments=platform.table("payments",{
+  id:uuid("id").primaryKey().defaultRandom(),tenantId:uuid("tenant_id").notNull().references(()=>tenants.id),amount:amount("amount"),months:integer("months").notNull(),
+  method:text("method").notNull(),reference:text("reference").notNull().unique(),day:date("day").notNull(),recordedBy:text("recorded_by").notNull(),...audit,
+});
+// Every verified provider message is kept, applied or not, and its id stops it being applied twice.
+export const billingEvents=platform.table("billing_events",{
+  id:text("id").primaryKey(),payload:jsonb("payload").$type<Record<string,unknown>>().notNull(),status:text("status").notNull(),reason:text("reason").notNull().default(""),
+  receivedAt:timestamp("received_at",{withTimezone:true}).notNull().defaultNow(),decidedBy:text("decided_by").notNull().default(""),
+});
+export const commissions=platform.table("commissions",{
+  id:uuid("id").primaryKey().defaultRandom(),agentId:uuid("agent_id").notNull().references(()=>agents.id),tenantId:uuid("tenant_id").notNull().references(()=>tenants.id),
+  paymentId:uuid("payment_id").notNull().references(()=>platformPayments.id),kind:text("kind").notNull(),amount:amount("amount"),status:text("status").notNull().default("Pending"),
+  reference:text("reference").notNull().default(""),decidedBy:text("decided_by").notNull().default(""),...audit,
+},t=>[unique().on(t.paymentId,t.kind)]);

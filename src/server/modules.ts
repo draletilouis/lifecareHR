@@ -70,6 +70,11 @@ export async function applyModule(db: Db, tenantId: string, actor: string, input
     if(runs.some(r=>["Pending approval","Approved"].includes(r.status)||r.status==="Posted"&&r.journal&&!r.payment))
       throw new UserError("Resolve pending payroll approvals and unpaid Finance batches first.",409);
   }
+  if(!input.enabled&&(mod.id==="transfers"||mod.id==="inventory")){
+    // Goods sent to a linked organisation stay this organisation's concern until they are received, returned or written off.
+    const [open]=await db.select({no:stockJournals.reference}).from(stockJournals).where(and(eq(stockJournals.kind,"Linked dispatch"),eq(stockJournals.comment,"Open"))).limit(1);
+    if(open) throw new UserError("Settle linked transfer "+open.no+" before removing "+mod.name+".",409);
+  }
   if(!input.enabled&&mod.id==="transfers"){
     const [open]=await db.select({id:transferOrders.id}).from(transferOrders).where(eq(transferOrders.status,"In transit")).limit(1);
     if(open) throw new UserError("Receive, reject or write off transfers in transit before removing Transfers.",409);

@@ -43,6 +43,7 @@ export async function operationalLedger(db:Db){
     return refund;
   }
 
+  // Stock sent to or received from a linked organisation is owed between the two on 1480, not lost or found.
   for(const j of await db.select().from(stockJournals)){
     const movements=moves.get(j.id);
     if(!movements?.length||j.kind==="Transfer"||own.has(j.id)) continue;
@@ -56,7 +57,7 @@ export async function operationalLedger(db:Db){
       const credit=j.tax?.totals.credit??0, gross=p?.gross??j.tax?.totals.gross??value;
       const payable=p?.payable??j.tax?.totals.payable??gross;
       lines=[line("1200",value),line("1300",credit),line(p?"2000":"2050",-payable),line("2250",payable-gross)];
-    }else lines=[line("1200",value),line(j.kind==="Opening"?"3000":"5300",-value)];
+    }else lines=[line("1200",value),line(j.kind==="Opening"?"3000":j.kind.startsWith("Linked")?"1480":"5300",-value)];
     const original:Entry={journalId:j.id,no:j.no,description:p?.vendor??j.reason,reference:p?.reference??j.reference,
       source,day:first.postingDate,actor:first.postedBy,href,lines};
     add(original);

@@ -617,6 +617,8 @@ export interface SessionUser {
   payrollRole?: string;
   financeRole?: string;
   inventoryRole?: string;
+  /** Has been given at least one linked organisation. */
+  enterprise?: boolean;
   employeeNo: string | null;
   departmentCode: string | null;
 }

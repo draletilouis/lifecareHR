@@ -228,6 +228,7 @@ export async function updateInventory(db:Db,user:SessionUser,input:Input,source?
   } else if (action==="Reverse" && doc.status==="Posted") {
     const [saleReturn]=await db.select({no:salesReturns.no}).from(salesReturns).where(eq(salesReturns.journalId,id));
     if(saleReturn) throw new UserError("This journal restocks sales return "+saleReturn.no+" and cannot be reversed here.",409);
+    if(doc.kind.startsWith("Linked")) throw new UserError("This journal belongs to "+doc.reference+". Correct it in Linked transfers.",409);
     const linked=await linkedDocument(db,id);
     if(linked) throw new UserError("This journal belongs to "+linked+". Correct it there with a return, rejection or write-off.",409);
     const [sale]=await db.select({id:sales.id}).from(sales).where(eq(sales.journalId,id));

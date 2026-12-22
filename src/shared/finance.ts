@@ -11,7 +11,7 @@ export const kinds=["Asset","Liability","Equity","Income","Expense"];
 export const chart:Account[]=[
   ["1000","Cash","Asset"],["1010","Bank","Asset"],["1020","Mobile money","Asset"],["1030","Card clearing","Asset"],
   ["1100","Accounts receivable","Asset"],["1200","Inventory","Asset"],["1300","Input VAT","Asset"],
-  ["1350","Withholding tax credits","Asset"],["1400","Supplier deposits","Asset"],["1450","Employee loans","Asset"],["1500","Fixed assets","Asset"],
+  ["1350","Withholding tax credits","Asset"],["1400","Supplier deposits","Asset"],["1450","Employee loans","Asset"],["1480","Linked organisations","Asset"],["1500","Fixed assets","Asset"],
   ["1510","Accumulated depreciation","Asset"],["5400","Depreciation expense","Expense"],
   ["2000","Accounts payable","Liability"],["2050","Unmatched receipts","Liability"],["2100","Loans payable","Liability"],
   ["2200","Output VAT","Liability"],["2250","Withholding tax payable","Liability"],["2300","Customer deposits","Liability"],

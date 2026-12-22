@@ -123,6 +123,18 @@ Email stays unavailable until `MAIL_API_KEY` and `MAIL_FROM` are set for a [Rese
 
 Run `node tests/release-f-smoke.mjs` against a disposable demo.
 
+## Linked organisations and platform operations
+
+Migration 0025 adds these and turns **Linked organisations** on for every organisation. Nothing is shared until an administrator agrees a link.
+
+- **Linking.** The organisation that shares chooses the areas under **Administration → Linked organisations → Links** and gets a code that works once, for seven days. The other administrator joins with it. Either side ends the link at any time, and records, totals and actions disappear for the other side with the next request. Removing the module ends every link for good.
+- **Access.** Administrators can view what is shared. Other people need a grant, and selling or approving there always needs **View and act**, for administrators too. The server reads each organisation separately, checks the link again on every request and only then adds figures up. Links live in the `platform` schema, which the tenant database role cannot open.
+- **Linked transfers** move stock between two organisations. Account 1480 holds the value on both sides and cancels out when the two are read together. The sender can take back or write off what is still on the way, even after the link ends.
+- **Platform console.** `/platform` has Registrations, Billing, Growth, Support, Service and Team. The public form at `/register` starts closed, and a request creates nothing until someone verifies it. Billing records what organisations pay Lefori and never switches an organisation off by itself. A user limit applies to new and reactivated users. Lists prepared by support create nothing until the organisation's administrator accepts them under **Organisation modules**.
+- **Payment callback.** `POST /platform/api/billing` answers 404 until `BILLING_WEBHOOK_SECRET` is set. Each message needs an HMAC-SHA256 signature, is applied once, and waits for a person when it does not match a subscription.
+
+Run `node tests/release-g-smoke.mjs` against a disposable demo.
+
 ## Purchases
 
 Open **Purchases** beside Inventory, or use Alt+Q for purchase orders, vendors and posted invoices. The embedded Life Care demo includes a fictional vendor and an unposted quotation. Other organisations start with empty purchase lists. Apply migration 0012 before starting a PostgreSQL installation.

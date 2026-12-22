@@ -31,24 +31,24 @@ function list(v: unknown): Input[] {
   return v;
 }
 
-async function stockRole(db: Db, user: SessionUser, table: "transfers" | "requisitions") {
+export async function stockRole(db: Db, user: SessionUser, table: "transfers" | "requisitions") {
   await guard(db, user, "inventory");
   await guard(db, user, table);
   return canSeeStock(user) ? stockAccess(user) : "";
 }
 
 // The same tenant-local lock that orders every inventory posting.
-async function lockStock(db: Db) {
+export async function lockStock(db: Db) {
   const [store] = await db.select().from(stockSetup).where(and(eq(stockSetup.kind, "Location"), eq(stockSetup.code, "MAIN"))).for("update");
   if (!store) throw new UserError("Inventory setup is incomplete.");
 }
 
-async function locations(db: Db) {
+export async function locations(db: Db) {
   return (await db.select().from(stockSetup).where(eq(stockSetup.kind, "Location")).orderBy(asc(stockSetup.code)))
     .map(l => ({ code: l.code, name: l.name }));
 }
 
-async function itemLines(db: Db, raw: unknown) {
+export async function itemLines(db: Db, raw: unknown) {
   const items = await db.select().from(stockItems);
   const seen = new Set<string>();
   return list(raw).map(r => {
@@ -61,11 +61,11 @@ async function itemLines(db: Db, raw: unknown) {
 }
 
 // Every leg is an ordinary posted item journal, so the item ledger, lots view and Finance see it as usual.
-async function post(db: Db, user: SessionUser, kind: string, location: string, destination: string, lines: StockLine[], reason: string, reference: string) {
+export async function post(db: Db, user: SessionUser, kind: string, location: string, destination: string, lines: StockLine[], reason: string, reference: string, comment = "") {
   const items = await db.select().from(stockItems);
   for (const l of lines) l.unit = items.find(i => i.id === l.itemId)!.unit;
   const [journal] = await db.insert(stockJournals).values({
-    no: await getNextNo(db, "STKDOC"), kind, status: "Posted", location, destination, reference, reason, lines, tax: null,
+    no: await getNextNo(db, "STKDOC"), kind, status: "Posted", location, destination, reference, reason, lines, tax: null, comment,
     creator: user.id, createdBy: user.fullName, processedBy: user.fullName,
   }).returning();
   await postLines(db, journal, items, user.fullName);

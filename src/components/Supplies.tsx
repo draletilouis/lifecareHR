@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Add20Regular, Delete20Regular } from "@fluentui/react-icons";
 import { Button } from "@fluentui/react-components";
@@ -32,7 +33,7 @@ function useLedger<T>(path: string) {
 }
 
 // Item and quantity lines in the base unit, shared by transfers and requisitions.
-function Lines({ items }: { items: Item[] }) {
+export function Lines({ items }: { items: Item[] }) {
   const [rows, setRows] = useState([0]);
   const active = items.filter(i => !i.blocked);
   return <fieldset className="sp-lines"><legend>Items</legend>
@@ -45,7 +46,7 @@ function Lines({ items }: { items: Item[] }) {
     <Button size="small" icon={<Add20Regular/>} onClick={() => setRows([...rows, Math.max(...rows) + 1])}>Add line</Button>
   </fieldset>;
 }
-function readLines(form: FormData) {
+export function readLines(form: FormData) {
   const lines: { itemId: string; quantity: string }[] = [];
   for (let n = 0; n < 200; n++) {
     const itemId = form.get("item" + n);
@@ -131,6 +132,7 @@ export function Transfers() {
       <Button type="submit" appearance="primary" disabled={mutation.isPending}>Save draft</Button>
     </form> : order ? <TransferDetail key={order.id + order.revision} order={order} data={data} act={act} busy={mutation.isPending}
       error={mutation.error?.message} self={order.dispatcher === user.id && user.role !== "admin"}/> : <p>This transfer is no longer listed.</p>}>
+    {user.modules.includes("enterprise") && <p><Link href="/p/linked-transfers">Transfers with linked organisations</Link></p>}
     {!rows.length && <p>{data.orders.length ? "No matching transfers." : "No transfers yet. Move stock between locations with a transfer order."}</p>}
     {rows.map(o => {
       const transit = o.position.reduce((n, p) => n + p.inTransit, 0);

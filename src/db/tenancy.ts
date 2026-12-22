@@ -24,6 +24,20 @@ export async function inTenant<T>(db: Db, tenantId: string, fn: (tx: Db) => Prom
   });
 }
 
+/**
+ * One tenant's step inside a larger transaction that spans organisations by agreement. Row-level security applies
+ * exactly as in inTenant, and afterwards the transaction can reach no tenant until the next step names one.
+ */
+export async function asTenant<T>(tx: Db, tenantId: string, fn: (tx: Db) => Promise<T>): Promise<T> {
+  return tx.transaction(async (raw) => {
+    const step = raw as unknown as Db;
+    const result = await inTenant(step, tenantId, fn);
+    await step.execute(sql`set local role none`);
+    await step.execute(sql`select set_config('app.tenant_id', '', true)`);
+    return result;
+  });
+}
+
 export function normalizeHost(host: string | null | undefined): string {
   return (host ?? "").split(",")[0].trim().toLowerCase().replace(/:\d+$/, "").replace(/\.$/, "");
 }

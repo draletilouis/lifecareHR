@@ -1,15 +1,13 @@
 import { cookies } from "next/headers";
 import { getDb } from "@/db/client";
 import { handle } from "@/server/http";
-import { UserError } from "@/server/errors";
 import { directory, lifetime, loginPlatform, logoutPlatform, manageOrganisation, recentChanges } from "@/server/platform";
-
-const cookie = process.env.NODE_ENV === "production" ? "__Host-lefori_platform" : "lefori_platform";
+import { consoleInput, platformCookie as cookie, platformToken } from "@/server/platformRequest";
 
 export function GET(req: Request) {
   return handle(async () => {
     const db = await getDb();
-    const token = (await cookies()).get(cookie)?.value ?? "";
+    const token = await platformToken();
     const id = new URL(req.url).searchParams.get("history");
     return id === null ? directory(db,token) : recentChanges(db,token,id);
   });
@@ -17,12 +15,7 @@ export function GET(req: Request) {
 
 export function POST(req: Request) {
   return handle(async () => {
-    if (req.headers.get("content-type")?.split(";")[0] !== "application/json" ||
-      req.headers.get("x-lefori-console") !== "1" || ![null,"same-origin"].includes(req.headers.get("sec-fetch-site"))) {
-      throw new UserError("Use the platform console for this action.",403);
-    }
-    const input = await req.json().catch(() => null);
-    if (!input || typeof input !== "object") throw new UserError("Invalid request.");
+    const input = await consoleInput(req);
     const jar = await cookies();
     const db = await getDb();
     const token = jar.get(cookie)?.value ?? "";

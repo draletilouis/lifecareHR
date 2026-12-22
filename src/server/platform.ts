@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gt, inArray, lt, or } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { changeLogEntries, moduleSettings, platformAdmins, platformSessions, sessions, tenants } from "../db/schema.ts";
-import { inTenant } from "../db/tenancy.ts";
+import { asTenant, inTenant } from "../db/tenancy.ts";
 import { seedTenant } from "../db/seed.ts";
 import { hashToken, newSessionToken, passwordProblem, verifyPassword } from "./password.ts";
 import { UserError } from "./errors.ts";
@@ -10,7 +10,8 @@ import { applyModule } from "./modules.ts";
 
 const idle = 30 * 60_000;
 export const lifetime = 8 * 3600;
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export const slugPattern = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
+export const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function loginPlatform(db: Db, email: string, password: string) {
   const token = newSessionToken();
@@ -18,7 +19,7 @@ export async function loginPlatform(db: Db, email: string, password: string) {
     const [admin] = await tx.select().from(platformAdmins).where(eq(platformAdmins.email,email.trim().toLowerCase())).for("update");
     const now = Date.now();
     const ok = await verifyPassword(password, admin?.passwordHash ?? "");
-    if (!admin || (admin.lockedUntil && admin.lockedUntil.getTime() > now)) return false;
+    if (!admin || admin.disabled || (admin.lockedUntil && admin.lockedUntil.getTime() > now)) return false;
     if (!ok) {
       const attempts = admin.failed + 1;
       await tx.update(platformAdmins).set({
@@ -47,25 +48,32 @@ export async function platformAccount(db: Db, token: string) {
     gt(platformSessions.lastSeenAt,new Date(Date.now()-idle)),
   )).returning({adminId:platformSessions.adminId});
   if (!session) return null;
-  const [admin] = await db.select({email:platformAdmins.email}).from(platformAdmins).where(eq(platformAdmins.id,session.adminId));
-  return admin ?? null;
+  const [admin] = await db.select({id:platformAdmins.id,email:platformAdmins.email,role:platformAdmins.role,disabled:platformAdmins.disabled}).from(platformAdmins).where(eq(platformAdmins.id,session.adminId));
+  return admin && !admin.disabled ? admin : null;
+}
+
+/** The signed-in platform account. Monitors read; only owners change anything. */
+export async function operator(db: Db, token: string, write = false) {
+  const account = await platformAccount(db,token);
+  if (!account) throw new UserError("Sign in to platform administration.",401);
+  if (write && account.role !== "owner") throw new UserError("Your platform account can only view.",403);
+  return account;
 }
 
 export async function directory(db: Db, token: string) {
-  const account = await platformAccount(db,token);
-  if (!account) throw new UserError("Sign in to platform administration.",401);
+  const account = await operator(db,token);
   const rows = await db.select({
     id:tenants.id, name:tenants.name, slug:tenants.slug, domain:tenants.domain, status:tenants.status,
     revision:moduleSettings.revision, enabled:moduleSettings.enabled, restricted:moduleSettings.restricted,
   }).from(tenants).leftJoin(moduleSettings,eq(tenants.id,moduleSettings.tenantId)).orderBy(asc(tenants.name));
   return {
-    email:account.email,
+    email:account.email, owner:account.role === "owner",
     organisations:rows.map(r => ({...r, revision:r.revision ?? 0, enabled:r.enabled ?? defaultModules, restricted:r.restricted ?? []})),
   };
 }
 
 export async function recentChanges(db: Db, token: string, id:string) {
-  if (!await platformAccount(db,token)) throw new UserError("Sign in to platform administration.",401);
+  await operator(db,token);
   if (!validId(id)) throw new UserError("Choose an organisation.");
   const log = changeLogEntries;
   return inTenant(db,id,tx => tx.select({
@@ -77,38 +85,40 @@ export async function recentChanges(db: Db, token: string, id:string) {
 const validId = (id:string) => /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id);
 const value = (s:unknown) => typeof s === "string" ? s.trim() : "";
 
+/** Creates an organisation with its first administrator, inside the caller's transaction. */
+export async function provision(tx: Db, actor: string, input: Record<string,unknown>) {
+  const name = value(input.name), slug = value(input.slug).toLowerCase(), email = value(input.email).toLowerCase();
+  if (!name || name.length > 120) throw new UserError("Enter an organisation name of up to 120 characters.");
+  const password = typeof input.password === "string" ? input.password : "";
+  const domain = value(input.domain).toLowerCase() || null;
+  if (!slugPattern.test(slug)) throw new UserError("Use a short name of up to 40 letters, digits or internal hyphens.");
+  if (domain && (domain.length > 120 || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain) ||
+    ["localhost",process.env.PLATFORM_DOMAIN?.toLowerCase()].some(base => base && (domain === base || domain.endsWith("."+base))))) {
+    throw new UserError("Use a separate custom domain or leave the domain blank.");
+  }
+  if (!emailPattern.test(email) || email.length > 120) throw new UserError("Enter a valid administrator email.");
+  const problem = passwordProblem(password);
+  if (problem) throw new UserError(problem);
+  const [created] = await tx.insert(tenants).values({slug,name,domain}).onConflictDoNothing().returning();
+  if (!created) throw new UserError("The short name or domain is already in use.",409);
+  await asTenant(tx,created.id,async scoped => {
+    await seedTenant(scoped,{admin:{email,password}});
+    await scoped.insert(moduleSettings).values({});
+    await scoped.insert(changeLogEntries).values({tableId:"organisation", recordId:created.id,recordKey:slug,
+      type:"Insert", field:"Created",newValue:name,userName:actor});
+  });
+  return created.id;
+}
+
 export async function manageOrganisation(db: Db, token: string, input: Record<string,unknown>) {
   return db.transaction(async raw => {
     const tx = raw as unknown as Db;
-    const account = await platformAccount(tx,token);
-    if (!account) throw new UserError("Sign in to platform administration.",401);
+    const account = await operator(tx,token,true);
     const actor = "Platform: " + account.email;
     const action = input.action;
     const name = value(input.name);
-    if ((action === "create" || action === "rename") && (!name || name.length > 120)) throw new UserError("Enter an organisation name of up to 120 characters.");
-    if (action === "create") {
-      const slug = value(input.slug).toLowerCase();
-      const email = value(input.email).toLowerCase();
-      const password = typeof input.password === "string" ? input.password : "";
-      const domain = value(input.domain).toLowerCase() || null;
-      if (!/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/.test(slug)) throw new UserError("Use a short name of up to 40 letters, digits or internal hyphens.");
-      if (domain && (domain.length > 120 || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain) ||
-        ["localhost",process.env.PLATFORM_DOMAIN?.toLowerCase()].some(base => base && (domain === base || domain.endsWith("."+base))))) {
-        throw new UserError("Use a separate custom domain or leave the domain blank.");
-      }
-      if (!emailPattern.test(email) || email.length > 120) throw new UserError("Enter a valid administrator email.");
-      const problem = passwordProblem(password);
-      if (problem) throw new UserError(problem);
-      const [created] = await tx.insert(tenants).values({slug,name,domain}).onConflictDoNothing().returning();
-      if (!created) throw new UserError("The short name or domain is already in use.",409);
-      await inTenant(tx,created.id,async scoped => {
-        await seedTenant(scoped,{admin:{email,password}});
-        await scoped.insert(moduleSettings).values({});
-        await scoped.insert(changeLogEntries).values({tableId:"organisation", recordId:created.id,recordKey:slug,
-          type:"Insert", field:"Created",newValue:name,userName:actor});
-      });
-      return {id:created.id};
-    }
+    if (action === "rename" && (!name || name.length > 120)) throw new UserError("Enter an organisation name of up to 120 characters.");
+    if (action === "create") return {id:await provision(tx,actor,input)};
 
     const id = value(input.tenantId);
     if (!validId(id)) throw new UserError("Choose an organisation.");
