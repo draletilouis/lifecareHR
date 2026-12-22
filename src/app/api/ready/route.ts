@@ -3,7 +3,7 @@ import { databaseReady } from "@/db/ready";
 
 export const dynamic = "force-dynamic";
 
-/** Health check for the hosting platform: ready once the database answers with this version's migrations applied. Reveals nothing else. */
+/** Health check for the hosting platform: ready once the database answers with this version's newest migration applied. Reveals nothing else. */
 export async function GET() {
   try {
     if (!await databaseReady(await getDb())) throw new Error("The database is missing migrations. Run npm run db:migrate.");

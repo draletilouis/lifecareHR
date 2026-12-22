@@ -55,6 +55,7 @@ try{
   await button(a,"Send for approval").click();
   await a.getByText("Leave saved.").waitFor();
   const head=await login("ruth");
+  await head.goto("/");await head.getByRole("link",{name:/^Leave requests\s*1$/}).waitFor();
   await visit(head,"People","Leave");
   await button(head,"Joel Okello").click();
   await button(head,"Approve").click();

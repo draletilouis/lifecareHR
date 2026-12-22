@@ -117,7 +117,7 @@ Releases A to G are built, and so are Performance, Recruitment and lifecycle. Th
 | Release | Deliverable | Exit demonstration |
 | --- | --- | --- |
 | A | Core controls above | Remove and restore Contracts for just one sample tenant. Existing users keep their roles and history. |
-| B | Tasks and Inquiries, shared approvals and notifications | Assign a request, return it, resubmit evidence, approve the correct version and verify escalation stops. Reuse for Leave and HR workflows. |
+| B | Tasks and Inquiries, shared approvals and notifications | Assign a request, return it, resubmit evidence, approve the correct version and verify escalation stops. Leave and HR workflows keep their own approvals and appear together on Home and in Pending approvals. |
 | C | Inventory, Suppliers, Batches, Purchasing, internal transfers and department supplies | Receive a partial order into two lots, transfer stock, issue to a ward and reconcile the quantity with movement history. |
 | D | Customers, Services, Sales, returns, Quotations, Expenses and Cashbook | Complete stock and service sales, reject an excessive discount and refund once with correct restocking. |
 | E | Receivables, Payables, Invoicing, Deposits, Finance, Tax and Cash flow | Reconcile a credit invoice, partial settlement and deposit, reverse a posting and test a locked period. |

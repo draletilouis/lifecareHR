@@ -240,7 +240,7 @@ test("scores and progress", () => {
   assert.deepEqual(rate([{ key: "a", name: "", weight: 100 }], { a: 4 }, [], 60), { criteria: 4, goals: null, goalShare: 0, rating: 4 });
 });
 
-test("the health check needs every migration of this version, and accepts a newer database", async () => {
+test("the health check needs the newest migration of this version, and accepts a newer database", async () => {
   const pg = new PGlite(), db = drizzle(pg, { schema }) as unknown as Db;
   await assert.rejects(databaseReady(db));
   await migrate(drizzle(pg, { schema }), { migrationsFolder: "drizzle" });
