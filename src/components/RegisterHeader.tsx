@@ -33,7 +33,7 @@ export function RegisterHeader({ title, search, setSearch, searchLabel = "Search
     ]]} />
     <div className="ws-bar ws-filters" role="group" aria-label={title + " filters"}>
       {filters.map(f => <button key={f} type="button" aria-pressed={view === f} onClick={() => setView(f)}>
-        {captions?.[f] ?? f} · {counts[f] ?? 0}
+        {captions?.[f] ?? f}{f in counts && " · " + counts[f]}
       </button>)}
     </div>
   </header>;

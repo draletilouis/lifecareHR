@@ -17,6 +17,7 @@ import { balances as stockBalances } from "../src/shared/inventory.ts";
 import { balances, total } from "../src/shared/finance.ts";
 import { balance } from "../src/shared/sales.ts";
 import { kampalaToday } from "../src/shared/validate.ts";
+import { buildReport } from "../src/server/reports.ts";
 import type { SessionUser } from "../src/shared/meta.ts";
 
 async function setup() {
@@ -134,6 +135,12 @@ test("stock and service sales, discount limits, and a partial return refunded on
     const credit = returned.reduce((n, r) => n + r.credit, 0), restocked = returned.reduce((n, r) => n + r.cost, 0);
     assert.equal(net("1200"), 600000 - 480000 + restocked);
     assert.equal(net("5000"), 480000 - restocked);
+    // The profit reports count the same sales, returns and cost as the ledger.
+    for (const id of ["profit-item", "profit-customer"]) {
+      const { total: sum, head } = await inTenant(db, a.id, tx => buildReport(tx, admin, id, "2020-01-01", kampalaToday()));
+      assert.equal(sum![head.indexOf("Net sales")], -net("4000") / 1000, id);
+      assert.equal(sum![head.indexOf("Cost")], net("5000") / 1000, id);
+    }
     assert.equal(net("4000"), -(50760000 + 100000000) + credit);
     assert.equal(net("1000") + net("1020"), 50760000 - credit);
     assert.equal(net("1100"), 100000000);

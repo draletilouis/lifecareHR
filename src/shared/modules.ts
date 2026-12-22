@@ -1,4 +1,5 @@
 import { pages, roles, type RoleDef, type SessionUser } from "./meta.ts";
+import { canReports } from "./reports.ts";
 
 export const catalogue = [
   { id: "people", name: "People", description: "Departments, employee records and employment history.", requires: [] },
@@ -9,6 +10,9 @@ export const catalogue = [
   { id: "purchases", name: "Purchases", description: "Vendors, quotes, orders, receiving, invoices and payments. Uses Inventory access.", requires: ["inventory"] },
   { id: "sales", name: "Sales", description: "Customers, quotes, orders, invoices, collections and credit notes. Uses Inventory access.", requires: ["inventory"] },
   { id: "services", name: "Services", description: "A catalogue of priced services sold on the same invoices as stock, without stock movements.", requires: ["sales"] },
+  { id: "deals", name: "Deals", description: "Sales pipeline and tenders: owners, follow-ups, costs, targets, forecasts, and quotes that become sales orders.", requires: ["sales"] },
+  { id: "restaurant", name: "Restaurant", description: "Menu, table checks, kitchen queue, refires and voids, bulk orders with proformas, and settlement through Sales.", requires: ["services"] },
+  { id: "signatures", name: "Signatures", description: "Authorised signers sign a fixed version of a sales or purchase document. Shows when a document changed after signing.", requires: [] },
   { id: "finance", name: "Finance", description: "Accounting, bank reconciliation, fixed assets, tax filing and financial reports. Includes financial history across modules.", requires: [] },
   { id: "tax", name: "Tax management", description: "VAT codes, receipt tax, withholding and tax registers in Inventory.", requires: [] },
   { id:"payroll", name:"Payroll", description:"Monthly pay runs, independent approval and private payslips. Assign Payroll access on user cards.", requires:["people"] },
@@ -19,6 +23,8 @@ export const catalogue = [
   { id: "deposits", name: "Deposits", description: "Customer and supplier deposits and opening balances: receipts, application to invoices and refunds approved by a second person.", requires: [] },
   { id: "cashbook", name: "Cashbook", description: "Cash and bank accounts with running balances: receipts, payments and transfers between funds.", requires: ["finance"] },
   { id: "cashflow", name: "Cash flow", description: "Monthly budgets against actuals and a cash forecast from funds, receivables, payables and budgets.", requires: ["cashbook"] },
+  { id: "reports", name: "Advanced reports", description: "Reports across modules with CSV, Excel and PDF exports, and scheduled reports for chosen people.", requires: [] },
+  { id: "communications", name: "External sharing", description: "Links to single documents that expire and can be revoked, and email delivery. Both stay off until an administrator turns them on.", requires: [] },
   { id: "tasks", name: "Tasks & Inquiries", description: "Assign work, answer questions, attach evidence and approve results.", requires: [] },
 ];
 
@@ -27,7 +33,7 @@ export const defaultModules = catalogue.map(mod => mod.id);
 export const ownership: Record<string, string> = {
   attendance:"attendance", leave:"leave", roster:"roster",
   employees: "people", departments: "people", employmentHistory: "people",
-  vendors: "contracts", contracts: "contracts", tasks: "tasks", inventory: "inventory", transfers: "transfers", requisitions: "supplies", services: "services", expenses: "expenses", cashbook: "cashbook", deposits: "deposits", budgets: "cashflow", stockJournal: "inventory", tax:"tax", purchases:"purchases", sales:"sales", finance:"finance", payroll:"payroll",
+  vendors: "contracts", contracts: "contracts", tasks: "tasks", inventory: "inventory", transfers: "transfers", requisitions: "supplies", services: "services", expenses: "expenses", cashbook: "cashbook", deposits: "deposits", budgets: "cashflow", deals: "deals", restaurant: "restaurant", signatures: "signatures", reports: "reports", communications: "communications", stockJournal: "inventory", tax:"tax", purchases:"purchases", sales:"sales", finance:"finance", payroll:"payroll",
 };
 
 export function available(enabled: string[], table: string) {
@@ -63,6 +69,20 @@ export function canPurchase(user:SessionUser) {
 
 export function canSell(user:SessionUser) {
   return canSeeStock(user) && user.modules.includes("sales");
+}
+
+export function canDeals(user:SessionUser){
+  return canSell(user)&&user.modules.includes("deals");
+}
+export function canRestaurant(user:SessionUser){
+  return canSell(user)&&user.modules.includes("services")&&user.modules.includes("restaurant");
+}
+// Signatures and shared links cover sales and purchase documents, whichever the user already works with.
+export function canSign(user:SessionUser){
+  return user.modules.includes("signatures")&&(canSell(user)||canPurchase(user));
+}
+export function canShare(user:SessionUser){
+  return user.modules.includes("communications")&&(user.role==="admin"||(stockAccess(user)==="manager"&&(canSell(user)||canPurchase(user))));
 }
 
 export function canFinance(user:SessionUser){
@@ -130,13 +150,18 @@ export function moduleRole(user: SessionUser): RoleDef {
   const operations=[
     ...(canSeeStock(user)?[{page:"inventory",caption:"Inventory"}]:[]),
     ...(canSell(user)?[{page:"sales",caption:"Sales"}]:[]),
+    ...(canDeals(user)?[{page:"deals",caption:"Deals"}]:[]),
+    ...(canRestaurant(user)?[{page:"restaurant",caption:"Restaurant"}]:[]),
     ...(canPurchase(user)?[{page:"purchases",caption:"Purchases"}]:[]),
     ...(canTransfer(user)?[{page:"transfers",caption:"Transfers"}]:[]),
     ...(canRequisition(user)&&canSeeStock(user)?[{page:"supplies",caption:"Department supplies"}]:[]),
-    ...(canDeposits(user)&&!canFinance(user)?[{page:"deposits",caption:"Deposits"}]:[])
+    ...(canDeposits(user)&&!canFinance(user)?[{page:"deposits",caption:"Deposits"}]:[]),
+    ...(canSign(user)?[{page:"signatures",caption:"Signatures"}]:[]),
+    ...(canShare(user)?[{page:"communications",caption:"External sharing"}]:[])
   ];
   if(canRequisition(user)&&!canSeeStock(user)) work.items.push({page:"supplies",caption:"Department supplies"});
   if(user.modules.includes("expenses")) work.items.push({page:"expenses",caption:"Expense claims"});
+  if(canReports(user)) work.items.push({page:"reports",caption:"Reports"});
   if(work.items.length) areas.push(work);
   if(people.items.length) areas.push(people);
   if(operations.length){

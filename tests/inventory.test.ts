@@ -11,7 +11,7 @@ import type {Db} from "../src/db/client.ts";
 import type {SessionUser} from "../src/shared/meta.ts";
 import {balances} from "../src/shared/inventory.ts";
 import {readInventory,updateInventory,stockCues,inventoryAttachment} from "../src/server/inventory.ts";
-import {changeModule} from "../src/server/modules.ts";
+import {changeModule,settings} from "../src/server/modules.ts";
 
 test("inventory posting, approvals, lot allocation, count integrity and isolation",async()=>{
   const pg=new PGlite();
@@ -113,14 +113,15 @@ test("inventory posting, approvals, lot allocation, count integrity and isolatio
     assert.equal((await read()).journals.find(j=>j.id===purchase.id)?.tax,null);
     await assert.rejects(act("Draft",delivery),/disabled/);
     await assert.rejects(inTenant(db,a.tenantId,tx=>changeModule(tx,a,{id:"sales",enabled:false,revision:2})),/Services requires Sales/);
-    await inTenant(db,a.tenantId,tx=>changeModule(tx,a,{id:"services",enabled:false,revision:2}));
-    await inTenant(db,a.tenantId,tx=>changeModule(tx,a,{id:"sales",enabled:false,revision:3}));
-    a.moduleRevision+=2;
+    await inTenant(db,a.tenantId,async tx=>{
+      for(const id of ["deals","restaurant","services","sales"])await changeModule(tx,a,{id,enabled:false,revision:(await settings(tx)).revision});
+    });
+    a.moduleRevision+=4;
     // Modules built on Inventory come off first.
-    await assert.rejects(inTenant(db,a.tenantId,tx=>changeModule(tx,a,{id:"inventory",enabled:false,revision:4})),/requires Inventory/);
-    await inTenant(db,a.tenantId,tx=>changeModule(tx,a,{id:"transfers",enabled:false,revision:4}));
-    await inTenant(db,a.tenantId,tx=>changeModule(tx,a,{id:"supplies",enabled:false,revision:5}));
-    await inTenant(db,a.tenantId,tx=>changeModule(tx,a,{id:"inventory",enabled:false,revision:6}));
+    await assert.rejects(inTenant(db,a.tenantId,tx=>changeModule(tx,a,{id:"inventory",enabled:false,revision:6})),/requires Inventory/);
+    await inTenant(db,a.tenantId,tx=>changeModule(tx,a,{id:"transfers",enabled:false,revision:6}));
+    await inTenant(db,a.tenantId,tx=>changeModule(tx,a,{id:"supplies",enabled:false,revision:7}));
+    await inTenant(db,a.tenantId,tx=>changeModule(tx,a,{id:"inventory",enabled:false,revision:8}));
     a.moduleRevision+=3;
     await assert.rejects(read(),/disabled/);
   } finally {await pg.close();}

@@ -169,6 +169,13 @@
       "when": 1797850820385,
       "tag": "0023_deposits_cashflow",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797922823718,
+      "tag": "0024_release_f",
+      "breakpoints": true
     }
   ]
 }

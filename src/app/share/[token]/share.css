@@ -1,0 +1,16 @@
+.share { max-width: 860px; margin: 0 auto; padding: 32px 20px 60px; color: #14243a; background: #fff; min-height: 100dvh; box-sizing: border-box; overflow-wrap: anywhere; }
+.share h1 { font-size: 28px; line-height: 1.25; margin: 4px 0; }
+.share h2 { font-size: 18px; margin: 28px 0 8px; }
+.share header { border-bottom: 1px solid #c9d4e2; padding-bottom: 12px; }
+.share small, .share footer { color: #52647b; font-size: 13px; }
+.share-scroll { overflow-x: auto; margin: 16px 0; }
+.share table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.share th, .share td { padding: 9px 8px; border-bottom: 1px solid #dde5ee; text-align: right; white-space: nowrap; }
+.share th:first-child, .share td:first-child { text-align: left; white-space: normal; min-width: 140px; }
+.share dl { margin: 0 0 0 auto; max-width: 280px; }
+.share dl div { display: flex; justify-content: space-between; padding: 4px 8px; }
+.share dl div:last-child { font-weight: 600; border-top: 1px solid #14243a; }
+.share dd { margin: 0; font-variant-numeric: tabular-nums; }
+.share-note { background: #fff4ce; padding: 10px 12px; }
+.share-sign small { display: block; }
+.share footer { margin-top: 32px; border-top: 1px solid #c9d4e2; padding-top: 10px; }

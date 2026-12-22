@@ -34,7 +34,8 @@ try{
   await page.reload();
   await page.locator(".lc-brand").waitFor();
   await page.request.post("/api/auth/signout");
-  await page.goto("/");
+  // The page may already be sending itself to sign-in after a refused background request.
+  await page.goto("/").catch(e=>{if(!/ERR_ABORTED|interrupted/.test(e.message))throw e;});
   await page.waitForURL(base+"/signin");
   await signIn("lifecare","daniel@example.test");
   await page.waitForURL(base+"/");

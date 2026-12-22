@@ -2,7 +2,9 @@ import { and, eq, inArray, ne } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { available as depositLeft } from "../shared/deposits.ts";
 import { voidedDocuments } from "./deposits.ts";
-import { changeLogEntries, deposits, expenseClaims, moduleSettings, payRuns, purchaseOrders, requisitions, sales, salesReturns, stockJournals, transferOrders, workItems } from "../db/schema.ts";
+import { stopSharing } from "./communications.ts";
+import { reportCatalogue } from "../shared/reports.ts";
+import { changeLogEntries, deposits, expenseClaims, moduleSettings, payRuns, purchaseOrders, reportSchedules, requisitions, restaurantChecks, sales, salesReturns, stockJournals, transferOrders, workItems } from "../db/schema.ts";
 import type { SessionUser } from "../shared/meta.ts";
 import { available, catalogue } from "../shared/modules.ts";
 import { UserError } from "./errors.ts";
@@ -91,6 +93,10 @@ export async function applyModule(db: Db, tenantId: string, actor: string, input
     const open=await db.select({lines:sales.lines}).from(sales).where(inArray(sales.status,["Quote","Draft","Released"]));
     if(mod.id==="services"&&open.some(s=>s.lines.some(l=>l.service))) throw new UserError("Post or cancel open sales with service lines before removing Services.",409);
   }
+  if(!input.enabled&&mod.id==="restaurant"){
+    const [open]=await db.select({id:restaurantChecks.id}).from(restaurantChecks).where(eq(restaurantChecks.status,"Open")).limit(1);
+    if(open) throw new UserError("Settle or cancel open checks before removing Restaurant.",409);
+  }
   for(const m of catalogue) {
     const missing=m.requires.find(key=>!enabled.has(key));
     if(enabled.has(m.id)&&missing) throw new UserError(m.name+" requires "+catalogue.find(row=>row.id===missing)?.name+".",409);
@@ -101,6 +107,13 @@ export async function applyModule(db: Db, tenantId: string, actor: string, input
   }
   const [next] = await db.update(moduleSettings).set({ enabled: [...enabled], restricted: [...restricted], revision: current.revision + 1 })
     .where(eq(moduleSettings.tenantId, tenantId)).returning();
+  if (!input.enabled) {
+    // Scheduled reports that read this module stop, and its public links end. Neither comes back by itself.
+    const reports = reportCatalogue.filter(r => mod.id === "reports" || r.sources.includes(mod.id)).map(r => r.id);
+    if (reports.length) await db.update(reportSchedules).set({ status: "Stopped", reason: mod.name + " was removed", updatedAt: new Date() })
+      .where(and(inArray(reportSchedules.report, reports), eq(reportSchedules.status, "Active")));
+    await stopSharing(db, mod.id, mod.name, actor);
+  }
   await db.insert(changeLogEntries).values({
     tableId: "modules", recordId: next.tenantId, recordKey: mod.name, field: mod.id, type: "Modify",
     oldValue: before, newValue: after, userName: actor,

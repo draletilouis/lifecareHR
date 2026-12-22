@@ -17,6 +17,7 @@ import {
 } from "@fluentui/react-components";
 import { Alert20Regular, Settings20Regular, Table20Regular, Search20Regular, Key20Regular, SignOut20Regular } from "@fluentui/react-icons";
 import { moduleRole } from "@/shared/modules";
+import { canReports } from "@/shared/reports";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { accessTo, type RoleDef, type SessionUser } from "@/shared/meta";
 import { auth, request, useList } from "@/lib/api";
@@ -65,6 +66,8 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
     if (config.data && config.data.revision !== user.moduleRevision) window.location.reload();
   }, [config.data, user.moduleRevision]);
   const notifications = useQuery({ queryKey: ["tasks", "alerts"], queryFn: () => request<{unread:number}>("/api/tasks?id=alerts"), enabled: tasks, refetchInterval: 30000 });
+  const reports = canReports(user);
+  const received = useQuery({ queryKey: ["reports", "alerts"], queryFn: () => request<{unread:number}>("/api/reports?view=alerts"), enabled: reports, refetchInterval: 60000 });
   const contracts = user.modules.includes("contracts") && !!accessTo(user.role, "contracts");
   const expired = useList("contracts", { filters: { status: "active", endDate: "past" }, limit: 0 }, contracts);
   const due = useList("contracts", { filters: { status: "active", endDate: "next30" }, limit: 0 }, contracts);
@@ -104,11 +107,11 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
             <Search20Regular /><span>Search pages and actions</span><kbd>Alt + Q</kbd>
           </button>
           <div className="lc-tools">
-            {(contracts || tasks) && <Menu onOpenChange={(_, data) => {
+            {(contracts || tasks || reports) && <Menu onOpenChange={(_, data) => {
               if (data.open) for (const alert of alerts) void alert.result.refetch();
             }}>
               <MenuTrigger disableButtonEnhancement>
-                <button type="button" className="lc-bell" aria-label="Notifications" data-alerts={(contracts && count > 0) || (tasks && !!notifications.data?.unread)}>
+                <button type="button" className="lc-bell" aria-label="Notifications" data-alerts={(contracts && count > 0) || (tasks && !!notifications.data?.unread) || (reports && !!received.data?.unread)}>
                   <Alert20Regular />
                 </button>
               </MenuTrigger>
@@ -116,6 +119,9 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
                 <MenuList>
                   {tasks && <MenuItem onClick={() => { if (canLeaveCard()) router.push("/p/tasks?view=Unread"); }}>
                     Tasks &amp; Inquiries · {notifications.data?.unread ?? 0} unread
+                  </MenuItem>}
+                  {reports && <MenuItem onClick={() => { if (canLeaveCard()) router.push("/p/reports?view=Received"); }}>
+                    Reports · {received.data?.unread ?? 0} unread
                   </MenuItem>}
                   {contracts && <MenuGroup>
                     <MenuGroupHeader>Contract alerts</MenuGroupHeader>

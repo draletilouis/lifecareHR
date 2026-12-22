@@ -109,6 +109,20 @@ Operators can prepare quotes and orders. Managers maintain customers, post sales
 
 Sales requires Inventory. Apply migration 0013 on PostgreSQL. It enables Sales for organisations with Inventory. Reopen released orders or post them before removing Sales or changing module availability for Taxes. Run `node tests/sales-smoke.mjs` against a disposable demo as described above.
 
+## Deals, Restaurant, Signatures, Reports and External sharing
+
+Migration 0024 adds these modules and turns each on where the modules it needs are active. Nothing is shared outside the organisation until an administrator allows it.
+
+- **Deals** requires Sales. Operators work their own deals and managers see all of them, reassign owners and set monthly targets. A quote made on a deal is an ordinary Sales quote. A manager wins the deal, which turns the quote into a sales order. Costs on a deal are for judging it and post nothing to Finance.
+- **Restaurant** requires Services. A dish is kept as a service and a counter item is a stock item, so settling a check posts one Sales invoice. Kitchen and bar items join the queue when the order is sent. Only a manager voids something already sent, and only a manager settles. Bulk orders can have a proforma, which becomes the invoice.
+- **Signatures** covers quotes, orders and invoices. An administrator authorises signers. Signing needs the signer's password and keeps a copy of exactly what was signed. The page shows when a document changed afterwards. This is an internal record of approval, not a certified electronic signature.
+- **Reports** exports CSV, Excel and PDF. A schedule runs with its owner's access and delivers to people who may open the report. Removing a source module stops the schedules that use it, and they need an explicit restart. The server checks for due reports every minute.
+- **External sharing** makes a link to one document as it stood at that moment. A link expires after 7, 30 or 90 days, can be revoked, and ends for good when links or a source module are turned off. Only a hash of the link is stored.
+
+Email stays unavailable until `MAIL_API_KEY` and `MAIL_FROM` are set for a [Resend](https://resend.com/docs/api-reference/emails/send-email) account and an administrator turns it on. Failed messages are tried three times. Scheduled report emails say a report is ready and hold no figures.
+
+Run `node tests/release-f-smoke.mjs` against a disposable demo.
+
 ## Purchases
 
 Open **Purchases** beside Inventory, or use Alt+Q for purchase orders, vendors and posted invoices. The embedded Life Care demo includes a fictional vendor and an unposted quotation. Other organisations start with empty purchase lists. Apply migration 0012 before starting a PostgreSQL installation.

@@ -120,7 +120,7 @@ test("sales, credit limits, VAT, payments, returns and isolation",async()=>{
     je.lines[1].credit=10;
     await manual(je);
     assert.equal(balances((await books()).entries)("1010"),10000);
-    await toggle("services");a.moduleRevision++;
+    for(const m of ["deals","restaurant","services"]){await toggle(m);a.moduleRevision++;}
     await toggle("sales");a.moduleRevision++;
     await assert.rejects(read(),/disabled/);
   } finally {await pg.close();}

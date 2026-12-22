@@ -260,6 +260,8 @@ export const moduleSettings = pgTable("module_settings", {
   taxConfig:jsonb("tax_config").$type<import("../shared/tax.ts").TaxConfig>(),
   // Discount limits for sales, as percentages of the unit price. See shared/sales.ts.
   salesConfig:jsonb("sales_config").$type<import("../shared/sales.ts").SalesConfig>(),
+  // External sharing: public links and email, both off until an administrator turns them on.
+  commConfig:jsonb("comm_config").$type<import("../shared/communications.ts").CommConfig>(),
   tenantId: tenantId().primaryKey(),
   restricted: text("restricted").array().notNull().default(sql`ARRAY[]::text[]`),
   enabled: text("enabled").array().notNull().default(defaultModules),
@@ -547,3 +549,83 @@ export const budgets=pgTable("finance_budgets",{
   code:text("code").notNull(),month:text("month").notNull(),amount:amount("amount"),
   actor:text("actor").notNull(),...audit,
 },t=>[unique().on(t.tenantId,t.code,t.month)]);
+
+// ---------- Deals ----------
+export const deals=pgTable("deals",{
+  id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),no:text("no").notNull(),
+  title:text("title").notNull(),customerId:uuid("customer_id").notNull().references(()=>customers.id),customer:text("customer").notNull(),
+  kind:text("kind").notNull(),stage:text("stage").notNull(),status:text("status").notNull().default("Open"),
+  owner:uuid("owner").notNull(),ownerName:text("owner_name").notNull(),
+  value:amount("value"),probability:integer("probability").notNull(),closeOn:date("close_on").notNull(),
+  tender:jsonb("tender").$type<import("../shared/deals.ts").Tender>(),
+  activities:jsonb("activities").$type<import("../shared/deals.ts").DealActivity[]>().notNull().default([]),
+  costs:jsonb("costs").$type<import("../shared/deals.ts").DealCost[]>().notNull().default([]),
+  saleId:uuid("sale_id").references(()=>sales.id),closedOn:text("closed_on").notNull().default(""),reason:text("reason").notNull().default(""),
+  revision:integer("revision").notNull().default(0),...audit,
+},t=>[unique().on(t.tenantId,t.no),index("deal_owner").on(t.tenantId,t.owner,t.status)]);
+export const dealTargets=pgTable("deal_targets",{
+  id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),owner:uuid("owner").notNull(),ownerName:text("owner_name").notNull(),
+  month:text("month").notNull(),amount:amount("amount"),actor:text("actor").notNull(),...audit,
+},t=>[unique().on(t.tenantId,t.owner,t.month)]);
+
+// ---------- Restaurant ----------
+// A dish is a service and a counter item is a stock item, so settling a check is an ordinary sale.
+export const menuItems=pgTable("menu_items",{
+  id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),name:text("name").notNull(),category:text("category").notNull(),
+  station:text("station").notNull(),kind:text("kind").notNull(),refId:uuid("ref_id").notNull(),price:amount("price"),
+  blocked:boolean("blocked").notNull().default(false),revision:integer("revision").notNull().default(0),...audit,
+},t=>[unique().on(t.tenantId,t.refId)]);
+export const restaurantChecks=pgTable("restaurant_checks",{
+  id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),no:text("no").notNull(),kind:text("kind").notNull(),
+  label:text("label").notNull(),location:text("location").notNull(),status:text("status").notNull().default("Open"),
+  customerId:uuid("customer_id").references(()=>customers.id),customer:text("customer").notNull().default(""),dueOn:text("due_on").notNull().default(""),
+  lines:jsonb("lines").$type<import("../shared/restaurant.ts").CheckLine[]>().notNull().default([]),
+  saleId:uuid("sale_id").references(()=>sales.id),waiter:text("waiter").notNull(),closedBy:text("closed_by").notNull().default(""),
+  revision:integer("revision").notNull().default(0),...audit,
+},t=>[unique().on(t.tenantId,t.no),index("check_status").on(t.tenantId,t.status)]);
+
+// ---------- Signatures ----------
+export const signers=pgTable("signers",{
+  id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),userId:uuid("user_id").notNull(),name:text("name").notNull(),
+  title:text("title").notNull(),stamp:text("stamp").notNull().default(""),active:boolean("active").notNull().default(true),...audit,
+},t=>[unique().on(t.tenantId,t.userId)]);
+// The signed snapshot never changes. A signature is revoked, not deleted.
+export const documentSignatures=pgTable("document_signatures",{
+  id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),source:text("source").notNull(),recordId:uuid("record_id").notNull(),
+  no:text("no").notNull(),version:integer("version").notNull(),hash:text("hash").notNull(),
+  snapshot:jsonb("snapshot").$type<import("../shared/documents.ts").DocumentSnapshot>().notNull(),
+  signer:uuid("signer").notNull(),signerName:text("signer_name").notNull(),title:text("title").notNull(),stamp:text("stamp").notNull(),
+  note:text("note").notNull().default(""),code:text("code").notNull(),signedAt:timestamp("signed_at",{withTimezone:true}).notNull().defaultNow(),
+  revoked:text("revoked").notNull().default(""),revokedBy:text("revoked_by").notNull().default(""),
+},t=>[unique().on(t.tenantId,t.code),index("signature_record").on(t.tenantId,t.source,t.recordId)]);
+
+// ---------- Advanced reports ----------
+export const reportSchedules=pgTable("report_schedules",{
+  id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),report:text("report").notNull(),name:text("name").notNull(),
+  frequency:text("frequency").notNull(),startOn:date("start_on").notNull(),nextOn:date("next_on").notNull(),
+  status:text("status").notNull().default("Active"),reason:text("reason").notNull().default(""),
+  owner:uuid("owner").notNull(),ownerName:text("owner_name").notNull(),recipients:uuid("recipients").array().notNull(),
+  email:boolean("email").notNull().default(false),revision:integer("revision").notNull().default(0),...audit,
+},t=>[index("report_due").on(t.tenantId,t.status,t.nextOn)]);
+export const reportRuns=pgTable("report_runs",{
+  id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),scheduleId:uuid("schedule_id").notNull().references(()=>reportSchedules.id),
+  report:text("report").notNull(),name:text("name").notNull(),day:date("day").notNull(),recipients:uuid("recipients").array().notNull(),
+  content:jsonb("content").$type<import("../shared/reports.ts").ReportTable>().notNull(),
+  createdAt:timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
+},t=>[unique().on(t.tenantId,t.scheduleId,t.day)]);
+
+// ---------- External sharing ----------
+// Only a hash of the link's secret is kept. The link shows the snapshot taken when it was made.
+export const publicLinks=pgTable("public_links",{
+  id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),tokenHash:text("token_hash").notNull().unique(),
+  source:text("source").notNull(),recordId:uuid("record_id").notNull(),no:text("no").notNull(),hash:text("hash").notNull(),
+  snapshot:jsonb("snapshot").$type<import("../shared/documents.ts").DocumentSnapshot>().notNull(),
+  expiresOn:date("expires_on").notNull(),views:integer("views").notNull().default(0),lastViewed:timestamp("last_viewed",{withTimezone:true}),
+  createdBy:text("created_by").notNull(),revoked:text("revoked").notNull().default(""),revokedBy:text("revoked_by").notNull().default(""),...audit,
+},t=>[index("public_link_record").on(t.tenantId,t.source,t.recordId)]);
+export const messages=pgTable("messages",{
+  id:uuid("id").primaryKey().defaultRandom(),tenantId:tenantId(),recipient:text("recipient").notNull(),subject:text("subject").notNull(),
+  body:text("body").notNull(),linkId:uuid("link_id").references(()=>publicLinks.id),status:text("status").notNull().default("Queued"),
+  attempts:integer("attempts").notNull().default(0),nextAt:timestamp("next_at",{withTimezone:true}).notNull().defaultNow(),
+  error:text("error").notNull().default(""),sentAt:timestamp("sent_at",{withTimezone:true}),createdBy:text("created_by").notNull(),...audit,
+},t=>[index("message_queue").on(t.tenantId,t.status,t.nextAt)]);
