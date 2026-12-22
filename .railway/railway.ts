@@ -13,7 +13,7 @@ export default defineRailway(() => {
     healthcheckTimeout: 120,
     preDeploy: "npm run db:migrate",
     replicas: { "us-west2": 1 },
-    domains: ["demo.lifecarehospital.co.ug"],
+    domains: ["demo.lifecarehospital.co.ug", "saas.lefori.com"],
     volumeMounts: { "/data": lifecarehrVolume },
     env: { DATABASE_URL: preserve(), SEED_ADMIN_EMAIL: preserve(), STORAGE_DIR: preserve() },
   });

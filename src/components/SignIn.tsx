@@ -11,16 +11,16 @@ const useStyles = makeStyles({
     width: "100%",
     maxWidth: "400px",
     backgroundColor: tokens.colorNeutralBackground1,
-    borderRadius: tokens.borderRadiusXLarge,
-    boxShadow: tokens.shadow28,
-    padding: "32px",
+    borderRadius: tokens.borderRadiusMedium,
+    boxShadow: tokens.shadow8,
+    padding: "clamp(20px, 5vw, 32px)",
     display: "flex",
     flexDirection: "column",
     gap: "16px",
   },
   product: { display: "flex", alignItems: "center", gap: "12px", fontSize: tokens.fontSizeBase600, fontWeight: tokens.fontWeightSemibold, lineHeight: tokens.lineHeightBase600 },
-  productName: { display: "block", fontSize: tokens.fontSizeBase300, lineHeight: tokens.lineHeightBase300, color: tokens.colorBrandForeground1 },
-  tagline: { color: tokens.colorNeutralForeground3, fontSize: tokens.fontSizeBase300, marginTop: "-8px" },
+  heading: { fontSize: tokens.fontSizeBase500, lineHeight: tokens.lineHeightBase500, fontWeight: tokens.fontWeightSemibold },
+  tagline: { color: tokens.colorNeutralForeground3, marginTop: "-10px" },
   local: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3, lineHeight: tokens.lineHeightBase300 },
 });
 
@@ -38,13 +38,8 @@ const LOCAL_ACCOUNTS: Record<string, string[][]> = {
   ],
 };
 
-/** The organisation whose sign-in page this is, or null when no organisation uses the web address. */
-export interface SignInTenant {
-  slug: string;
-  name: string;
-}
-
-export function SignIn({ tenant, showLocalAccounts }: { tenant: SignInTenant | null; showLocalAccounts: boolean }) {
+export function SignIn({ shared = false, available, sample }: { shared?: boolean; available: boolean; sample?: string }) {
+  const [organisation, setOrganisation] = useState("");
   const s = useStyles();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -56,7 +51,7 @@ export function SignIn({ tenant, showLocalAccounts }: { tenant: SignInTenant | n
     setBusy(true);
     setError(undefined);
     try {
-      await auth.signIn(email, password);
+      await auth.signIn(email, password, shared ? organisation.trim() : undefined);
       window.location.href = "/";
     } catch (err) {
       setError((err as Error).message);
@@ -70,10 +65,11 @@ export function SignIn({ tenant, showLocalAccounts }: { tenant: SignInTenant | n
       <form className={`lc-signin ${s.card}`} onSubmit={submit}>
         <Text as="h1" className={s.product}>
           <LeforiMark size={34} front="#4778BD" back="#1A3862" />
-          <span><span className={s.productName}>{productName}</span>{tenant?.name ?? "Sign in"}</span>
+          <span>{productName}</span>
         </Text>
-        <Text className={s.tagline}>next starts here</Text>
-        {!tenant && (
+        <Text as="h2" className={s.heading}>Sign in</Text>
+        <Text className={s.tagline}>Use your work account to open your organisation’s workspace.</Text>
+        {!available && (
           <MessageBar intent="warning">
             <MessageBarBody>No organisation uses this web address. Check the address you were given.</MessageBarBody>
           </MessageBar>
@@ -83,21 +79,25 @@ export function SignIn({ tenant, showLocalAccounts }: { tenant: SignInTenant | n
             <MessageBarBody>{error}</MessageBarBody>
           </MessageBar>
         )}
+        {shared && <Field label="Organisation code" required hint="Use the short name from your administrator.">
+          <Input name="organisation" autoComplete="organization" autoCapitalize="none" spellCheck={false} maxLength={40}
+            value={organisation} onChange={(_e,d)=>setOrganisation(d.value)} autoFocus />
+        </Field>}
         <Field label="Email" required>
-          <Input type="email" autoComplete="username" value={email} onChange={(_e, d) => setEmail(d.value)} autoFocus />
+          <Input type="email" autoComplete="username" value={email} onChange={(_e, d) => setEmail(d.value)} autoFocus={!shared} />
         </Field>
         <Field label="Password" required>
           <Input type="password" autoComplete="current-password" value={password} onChange={(_e, d) => setPassword(d.value)} />
         </Field>
-        <Button appearance="primary" type="submit" disabled={busy || !tenant || !email || !password}>
+        <Button appearance="primary" type="submit" disabled={busy || !available || (shared && !organisation.trim()) || !email || !password}>
           {busy ? "Signing in…" : "Sign in"}
         </Button>
         <Text className={s.local}>Forgot your password? Ask an administrator to set a new one.</Text>
-        {showLocalAccounts && tenant && LOCAL_ACCOUNTS[tenant.slug] && (
+        {sample && LOCAL_ACCOUNTS[sample] && (
           <Text className={s.local}>
             <b>Local test accounts</b> (this computer&apos;s sample database only), password <code>Lifecare-demo-2026</code>:
             <br />
-            {LOCAL_ACCOUNTS[tenant.slug].map(([e, r]) => (
+            {LOCAL_ACCOUNTS[sample].map(([e, r]) => (
               <span key={e}>
                 {e} — {r}
                 <br />

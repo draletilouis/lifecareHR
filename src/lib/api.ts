@@ -192,8 +192,8 @@ export function useAttachmentChanges(table: string, recordId: string) {
 }
 
 export const auth = {
-  signIn: (email: string, password: string) =>
-    request<{ ok: true }>("/api/auth/signin", { method: "POST", body: JSON.stringify({ email, password }) }),
+  signIn: (email: string, password: string, organisation?: string) =>
+    request<{ ok: true }>("/api/auth/signin", { method: "POST", body: JSON.stringify({ email, password, organisation }) }),
   signOut: () => request<{ ok: true }>("/api/auth/signout", { method: "POST" }),
   changePassword: (current: string, password: string) =>
     request<{ ok: true }>("/api/auth/password", { method: "POST", body: JSON.stringify({ current, password }) }),

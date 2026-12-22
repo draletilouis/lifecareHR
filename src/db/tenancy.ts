@@ -58,6 +58,14 @@ export async function tenantForHost(
   return two.length === 1 ? two[0] : null;
 }
 
+/** The shared entry point never falls back to the default organisation. */
+export async function activeOrganisation(db: Db, code: string): Promise<Tenant | null> {
+  const slug = code.trim().toLowerCase();
+  if (!slug || slug.length > 40) return null;
+  const [tenant] = await db.select().from(tenants).where(eq(tenants.slug, slug));
+  return tenant?.status === "active" ? tenant : null;
+}
+
 /** Creates a tenant if its slug is not taken yet, and returns it. */
 export async function ensureTenant(db: Db, t: { slug: string; name: string; domain?: string | null }): Promise<Tenant> {
   const [found] = await db.select().from(tenants).where(eq(tenants.slug, t.slug));

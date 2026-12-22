@@ -5,7 +5,7 @@ import { cookies, headers } from "next/headers";
 import { and, eq, gt, sql } from "drizzle-orm";
 import { getDb, usesSampleDatabase, withTenant } from "@/db/client";
 import { employees, sessions, users } from "@/db/schema";
-import { tenantForHost, type Tenant } from "@/db/tenancy";
+import { activeOrganisation, normalizeHost, tenantForHost, type Tenant } from "@/db/tenancy";
 import type { RoleId, SessionUser } from "@/shared/meta";
 import { hashPassword, hashToken, newSessionToken, passwordProblem, verifyPassword } from "./password";
 import { UserError } from "./errors";
@@ -18,12 +18,24 @@ const LOCK_MS = 15 * 60_000;
 
 const GENERIC = "The email or password is not correct.";
 
+export const sharedSignIn = cache(async () => {
+  const h = await headers();
+  const host = normalizeHost(h.get("x-forwarded-host") ?? h.get("host"));
+  return host === "saas.lefori.com" || (usesSampleDatabase() && host === "saas.localhost");
+});
+
 /**
  * The organisation this web address belongs to, or null when there is none or it is suspended. The cookie of a
  * session is only ever looked up inside this tenant, so a session can never be used at another tenant's address.
  */
 export const currentTenant = cache(async (): Promise<Tenant | null> => {
   const h = await headers();
+  if (await sharedSignIn()) {
+    // The entire cookie, including its routing prefix, must match a stored session hash.
+    const token = (await cookies()).get(SESSION_COOKIE)?.value;
+    const split = token?.lastIndexOf(".") ?? -1;
+    return token && split > 0 ? activeOrganisation(await getDb(), token.slice(0, split)) : null;
+  }
   const t = await tenantForHost(await getDb(), h.get("x-forwarded-host") ?? h.get("host"), {
     platformDomain: process.env.PLATFORM_DOMAIN,
     // The local sample database opens Life Care Hospital at plain localhost; nile.localhost opens Nile Clinic.
@@ -93,8 +105,14 @@ export async function requireUser(touch = true): Promise<SessionUser> {
   return u;
 }
 
-export async function signIn(emailRaw: string, password: string) {
-  const tenant = await currentTenant();
+export async function signIn(emailRaw: string, password: string, organisation = "") {
+  const shared = await sharedSignIn();
+  const tenant = shared ? await activeOrganisation(await getDb(), organisation) : await currentTenant();
+  const invalid = shared ? "Check your organisation code, email and password." : GENERIC;
+  if (!tenant && shared) {
+    await verifyPassword(password, "");
+    throw new UserError(invalid, 401);
+  }
   if (!tenant) throw new UserError("No organisation uses this web address. Check the address you were given.", 404);
   const email = emailRaw.trim().toLowerCase();
   const now = new Date();
@@ -114,9 +132,9 @@ export async function signIn(emailRaw: string, password: string) {
           .set({ failedAttempts: failed >= MAX_FAILED ? 0 : failed, lockedUntil: failed >= MAX_FAILED ? new Date(now.getTime() + LOCK_MS) : null })
           .where(eq(users.id, u.id));
       }
-      return new UserError(u?.blocked && ok ? "Your account is blocked. Contact an administrator." : GENERIC, 401);
+      return new UserError(u?.blocked && ok ? "Your account is blocked. Contact an administrator." : invalid, 401);
     }
-    const token = newSessionToken();
+    const token = (shared ? tenant.slug + "." : "") + newSessionToken();
     await db.update(users).set({ failedAttempts: 0, lockedUntil: null, lastSignInAt: now }).where(eq(users.id, u.id));
     await db.insert(sessions).values({ tokenHash: hashToken(token), userId: u.id, expiresAt: new Date(now.getTime() + ABSOLUTE_MS) });
     return token;

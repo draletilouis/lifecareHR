@@ -158,7 +158,7 @@ export function PlatformConsole({demo,domain}: {demo:boolean;domain:string}) {
                 <Button appearance="primary" type="submit" disabled={busy}>{edit==="create"?"Create organisation":"Save name"}</Button></div>
             </form> : org && <>
               <section className="pc-card">
-                <div className="pc-top"><div><h2>{org.name}</h2><small>{address(org)} · {org.status}</small></div>
+                <div className="pc-top"><div><h2>{org.name}</h2><small>Organisation code <strong>{org.slug}</strong> · {org.status}{address(org)!==org.slug && " · "+address(org)}</small></div>
                   <div className="pc-actions"><Button disabled={busy} onClick={()=>{reset();setEdit("rename");}}>Rename</Button>
                     <Button disabled={busy} onClick={()=>{
                       const suspend = org.status==="active";
