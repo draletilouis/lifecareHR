@@ -2,7 +2,7 @@
 import {useState} from "react";
 import {useRouter,useSearchParams} from "next/navigation";
 import {useMutation,useQuery,useQueryClient} from "@tanstack/react-query";
-import {Calculations,Payments,Sources,Statutory} from "./Processing";
+import {Calculations,NewRun,Payments,PayTerms,Sources,Statutory} from "./Processing";
 import {inputKeys} from "@/shared/uganda";
 import Papa from "papaparse";
 import {Add20Regular,ArrowLeft20Regular,ArrowClockwise20Regular,ArrowDownload20Regular} from "@fluentui/react-icons";
@@ -12,7 +12,8 @@ import {useCardGuard,canLeaveCard} from "../cardGuard";
 import {request} from "@/lib/api";
 import {Grid,download,formValues,num,badge,search} from "../inventory/common";
 import {kampalaToday} from "@/shared/validate";
-import {amounts,components,issue,totals,type PayLine,type Run,type Inputs} from "@/shared/payroll";
+import {cycles} from "@/shared/uganda";
+import {amounts,components,cycleName,cycleOf,issue,periodName,span,totals,type PayLine,type Run,type Inputs} from "@/shared/payroll";
 import type {readPayroll,batches,slips} from "@/server/payroll";
 import "../inventory/inventory.css";
 import "./payroll.css";
@@ -40,8 +41,8 @@ export function Personal({payment=false}:{payment?:boolean}){
   const mine=useQuery({queryKey:[...key,"mine"],enabled:!payment,gcTime:0,queryFn:()=>request<Awaited<ReturnType<typeof slips>>>("/api/payroll?view=mine")});
   const list=useQuery({queryKey:[...key,"payments"],enabled:payment,gcTime:0,queryFn:()=>request<Awaited<ReturnType<typeof batches>>>("/api/payroll?view=payments")});
   if(!payment)return <div className="iv py"><h1>My payslips</h1><p>{u.fullName} · {u.tenantName} · UGX</p>
-    {mine.error?<p role="alert">{mine.error.message}</p>:<Grid name="My payslips" head={["Month","Payslip","Net pay","Gross","Deductions","Pay date"]} empty={mine.isLoading?"Loading…":"Your payslips appear here after posting."}
-      rows={(mine.data??[]).map(s=>[s.month,
+    {mine.error?<p role="alert">{mine.error.message}</p>:<Grid name="My payslips" head={["Period","Payslip","Net pay","Gross","Deductions","Pay date"]} empty={mine.isLoading?"Loading…":"Your payslips appear here after posting."}
+      rows={(mine.data??[]).map(s=>[s.period,
         <a href={"/api/payroll/slip?no="+encodeURIComponent(s.no)} download>Download PDF</a>,num(s.amounts.net),num(s.amounts.gross),num(s.amounts.deductions),s.day])}/>}</div>;
   return <div inert={mutation.isPending}><h2>Payroll payments</h2>
     <p>Record completed transfers from 1010 Bank. This does not send money.</p>
@@ -69,7 +70,7 @@ export function Payroll(){
   const profile=data.profiles.find(p=>p.employee===selected&&p.month===month);
   const effective=data.profiles.find(p=>p.employee===selected&&p.month<=month);
   const visible=data.staff.filter(e=>search(q,e.no,e.name,e.department));
-  const prior=data.runs.find(r=>r.status==="Posted"&&r.month<(run?.month??""));
+  const prior=run&&data.runs.filter(r=>r.status==="Posted"&&r.cycle===run.cycle&&span(r).from<span(run).from).sort((a,b)=>span(b).from.localeCompare(span(a).from))[0];
   const exceptions=run?.lines.filter(issue)??[];
   const lines=run?.lines.filter(l=>search(q,l.name,l.no,l.department)&&(!only||issue(l)))??[];
   const navigation=(next:string,record?:string,force=false)=>{
@@ -97,7 +98,7 @@ export function Payroll(){
   const inputFields=(l:PayLine)=><form onSubmit={e=>{
     e.preventDefault();void act("Inputs",{rows:[{...formValues(e.currentTarget),no:l.no}],verified:true});
   }}>
-    <div className="iv-bar"><h2>{l.name} · {run?.month}</h2>
+    <div className="iv-bar"><h2>{l.name} · {run&&periodName(run)}</h2>
       <button type="button" onClick={()=>{if(!dirty||canLeaveCard()){choose("");edit(false);}}}>Cancel</button>
       <button className="iv-primary">Save inputs</button></div>
     <p>Base {num(l.base)} · Allowances {num(l.allowance)} · Recurring deductions {num(l.deduction)} · {l.days} of {l.monthDays} days</p>
@@ -122,35 +123,25 @@ export function Payroll(){
     {message&&<div role="status">{message}</div>}
     {mutation.error&&<div role="alert" ref={el=>{el?.scrollIntoView({block:"nearest"});}}>{mutation.error.message}</div>}
     <section className="iv-body" onChangeCapture={e=>{if(e.target instanceof Element&&e.target.closest("form"))edit(true);}}>
-      {view==="attendance"||view==="loans"?<Sources reset={()=>edit(false)} key={view+data.sources.map(s=>s.id+s.status).join()} loan={view==="loans"} data={data} prepare={prepare} save={act}/>:creating?<form onSubmit={e=>{e.preventDefault();void act("Create",formValues(e.currentTarget));}}>
-        <div className="iv-bar"><h2>New monthly run</h2><button type="button" onClick={()=>navigation("runs")}>Cancel</button><button className="iv-primary">Create draft</button></div>
-        <fieldset><legend>General</legend><label>Payroll month<input name="month" type="month" required value={month} onChange={e=>period(e.target.value)}/></label>
-          <label>Pay date<input name="day" type="date" required key={month} defaultValue={month===today.slice(0,7)?today:month+"-01"}/></label></fieldset>
-        <p>Base pay and allowances use calendar days for partial months. Recurring deductions apply in full. Suspended staff are excluded.</p>
-        <p>PAYE, NSSF and local service tax are automatic. Check statutory settings and adjustments before submitting.</p>
-      </form>:view==="profiles"?employee?<form onSubmit={e=>{e.preventDefault();void act("Profile",{...formValues(e.currentTarget),employee:selected,revision:profile?.revision});}}>
+      {view==="attendance"||view==="loans"?<Sources reset={()=>edit(false)} key={view+data.sources.map(s=>s.id+s.status).join()} loan={view==="loans"} data={data} prepare={prepare} save={act}/>:creating?<NewRun runs={data.runs} today={today} cancel={()=>navigation("runs")} create={body=>void act("Create",body)}/>:view==="profiles"?employee?<form onSubmit={e=>{e.preventDefault();void act("Profile",{...formValues(e.currentTarget),employee:selected,revision:profile?.revision});}}>
         <div className="iv-bar"><h2>{employee.name} · {employee.no}</h2><button type="button" onClick={()=>navigation("profiles")}>Back to employees</button>
           {prepare&&<button className="iv-primary">Save profile</button>}</div>
         <label>Effective month<input type="month" required name="month" value={month} onChange={e=>period(e.target.value)}/></label>
-        <fieldset key={month} disabled={!prepare}><legend>Monthly pay · UGX</legend>
-          <label>Base pay<input name="base" type="number" required min="1" defaultValue={effective?.base}/></label>
-          <label>Allowances<input name="allowance" type="number" required min="0" defaultValue={effective?.allowance??0}/></label>
-          <label>Recurring deductions<input name="deduction" type="number" required min="0" defaultValue={effective?.deduction??0}/></label>
-        </fieldset>
+        <PayTerms key={month} profile={effective} prepare={prepare}/>
         <Statutory key={"policy"+month} profile={effective} prepare={prepare}/>
-        <Grid name="Pay history" head={["Effective","Base pay","Allowances","Deductions"]} rows={data.profiles.filter(p=>p.employee===selected).map(p=>[
-          <button type="button" className="iv-link" onClick={()=>period(p.month)}>{p.month}</button>,num(p.base),num(p.allowance),num(p.deduction)])}/>
+        <Grid name="Pay history" head={["Effective","Pay cycle","Base pay","Allowances","Deductions"]} rows={data.profiles.filter(p=>p.employee===selected).map(p=>[
+          <button type="button" className="iv-link" onClick={()=>period(p.month)}>{p.month}</button>,cycles[cycleOf(p)],num(p.base),num(p.allowance),num(p.deduction)])}/>
       </form>:<>
         <div className="iv-bar"><input placeholder="Search employees…" value={q} onChange={e=>query(e.target.value)}/><label>As of<input type="month" value={month} onChange={e=>period(e.target.value)}/></label></div>
-        <Grid name="Employee pay" head={["No.","Employee","Department","Status","Effective","Base pay","Allowances","Deductions"]} rows={visible.map(e=>{
+        <Grid name="Employee pay" head={["No.","Employee","Department","Status","Effective","Pay cycle","Base pay","Allowances","Deductions"]} rows={visible.map(e=>{
           const p=data.profiles.find(p=>p.employee===e.id&&p.month<=month);
-          return [<button className="iv-link" onClick={()=>{choose(e.id);notice("");}}>{e.no}</button>,e.name,e.department,e.status,p?.month??"Not set",p?num(p.base):"",p?num(p.allowance):"",p?num(p.deduction):""];
+          return [<button className="iv-link" onClick={()=>{choose(e.id);notice("");}}>{e.no}</button>,e.name,e.department,e.status,p?.month??"Not set",p?cycles[cycleOf(p)]:"",p?num(p.base):"",p?num(p.allowance):"",p?num(p.deduction):""];
         })}/>
       </>:!run?<><div className="iv-bar"><input type="search" placeholder="Search pay runs…" value={q} onChange={e=>query(e.target.value)}/>
           {q&&<button onClick={()=>query("")}>Clear filter</button>}</div>
         {!data.runs.length&&<p>{prepare?"Check Employee pay, then choose New pay run. You can enter monthly inputs individually or import a CSV.":"Submitted pay runs will appear here for independent review."}</p>}
-        <Grid name="Pay runs" head={["Run no.","Pay date","Status","Staff","Gross","Net pay","Next step"]} empty={data.runs.length?"No matching runs.":"No pay runs yet."}
-          rows={data.runs.filter(r=>search(q,r.no,r.status,r.day)).map(r=>[<button className="iv-link" onClick={()=>navigation("runs",r.id)}>{r.no}</button>,r.day,status(r),r.lines.length,
+        <Grid name="Pay runs" head={["Run no.","Pay cycle","Period","Pay date","Status","Staff","Gross","Net pay","Next step"]} empty={data.runs.length?"No matching runs.":"No pay runs yet."}
+          rows={data.runs.filter(r=>search(q,r.no,r.status,r.day)).map(r=>[<button className="iv-link" onClick={()=>navigation("runs",r.id)}>{r.no}</button>,cycleName(r),periodName(r),r.day,status(r),r.lines.length,
             num(totals(r.lines).gross),num(totals(r.lines).net),r.status==="Draft"?"Review inputs":r.status==="Pending approval"?"Second officer":r.status==="Approved"?"Post payroll":r.payment?"Paid":r.settlements.length?"Part paid":r.journal&&r.status==="Posted"?"Finance payment":"—"])}/>
       </>:line&&draft&&prepare?inputFields(line):<>
         <div className="iv-bar">
@@ -166,7 +157,7 @@ export function Payroll(){
           {view==="runs"&&prepare&&run.status==="Posted"&&!run.settlements.length&&(!run.payment||run.payment==="No net payment")&&<button onClick={()=>reason("Reverse")}>Reverse run</button>}
         </div>
         {run.history.at(-1)?.action==="Return"&&<div className="iv-confirm">Returned for correction · {run.history.at(-1)?.note}</div>}
-        <p>Pay date {run.day} · {run.journal?"Journal "+run.journal:u.modules.includes("finance")&&run.status!=="Posted"?"Summary journal on posting":"Payroll ledger only"} {run.payment?" · Payment "+run.payment:run.settlements.length?" · Part paid":""}</p>
+        <p>{cycleName(run)} · {periodName(run)} · Pay date {run.day} · {run.journal?"Journal "+run.journal:u.modules.includes("finance")&&run.status!=="Posted"?"Summary journal on posting":"Payroll ledger only"} {run.payment?" · Payment "+run.payment:run.settlements.length?" · Part paid":""}</p>
         {view==="runs"&&(draft||approved||pending)&&!!missingBank.length&&<p className="iv-confirm">Bank CSV needs bank and account details on the Employee Card before submission for {missingBank.map(l=>l.no).join(", ")}.</p>}
         {view==="inputs"&&draft&&prepare&&<>
           <p>PAYE, NSSF, LST and loan deductions are automatic. Import adjustments only. Leave overtime at zero when using approved time adjustments.</p>

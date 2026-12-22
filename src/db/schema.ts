@@ -463,7 +463,9 @@ export const payRuns=pgTable("pay_runs",{
   day:date("day").notNull(),status:text("status").notNull(),revision:integer("revision").notNull().default(0),
   lines:jsonb("lines").$type<import("../shared/payroll.ts").PayLine[]>().notNull(),
   history:jsonb("history").$type<import("../shared/payroll.ts").Event[]>().notNull(),
-  journal:text("journal").notNull().default(""),payment:text("payment").notNull().default(""),...audit,
+  journal:text("journal").notNull().default(""),payment:text("payment").notNull().default(""),
+  // First day paid for. Empty for a monthly run, which covers its whole month.
+  cycle:text("cycle").$type<import("../shared/uganda.ts").Cycle>().notNull().default("Monthly"),start:text("start").notNull().default(""),...audit,
 },t=>[unique().on(t.tenantId,t.no)]);
 export const financeRecords=pgTable("finance_records",{
   tenantId:tenantId(),id:uuid("id").primaryKey().defaultRandom(),kind:text("kind").notNull(),key:text("key").notNull(),

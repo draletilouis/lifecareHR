@@ -1,6 +1,8 @@
 import type {PayLine} from "./payroll.ts";
 
-export type Policy={tax:"Resident"|"Nonresident"|"Secondary";nssf:boolean;lst:"Net"|"Gross"|"Exempt";assessment?:number};
+export const cycles={Monthly:"Monthly",Twice:"Twice a month",Weekly:"Weekly"} as const;
+export type Cycle=keyof typeof cycles;
+export type Policy={tax:"Resident"|"Nonresident"|"Secondary";nssf:boolean;lst:"Net"|"Gross"|"Exempt";assessment?:number;cycle?:Cycle};
 export const defaults:Policy={tax:"Resident",nssf:true,lst:"Net"};
 export type Source={hours:number;rate:number;unpaidDays:number}|{principal:number;months:number};
 export type Settlement={day:string;ref:string;journal:string;allocations:{no:string;amount:number}[]};
@@ -35,6 +37,16 @@ export function statutory(wages:number,month:string,p:Policy,prior?:number){
   const local=m>=7&&m<=10?assessment/4:0;
   const taxable=Math.max(0,wages-local);
   return {taxable,assessment,local,paye:paye(taxable,month,p.tax),social:p.nssf?Math.round(wages*5/100):0,employer:p.nssf?Math.round(wages*10/100):0};
+}
+export type Paid={runs:number;wages:number;paye:number;social:number;local:number;employer:number};
+/** Tax for one pay run when a month may hold several. Each run brings the month's deductions up to date, spread over
+ *  the runs still expected, so the last run of the month always lands on the exact monthly amounts. */
+export function spread(wages:number,month:string,p:Policy,paid:Paid,left:number,prior?:number){
+  const k=paid.runs+1,n=k+left,sum=paid.wages+wages;
+  const full=statutory(Math.round(sum*n/k),month,p,prior);
+  const local=Math.max(0,Math.round(full.local*k/n)-paid.local);
+  return {taxable:Math.max(0,wages-local),assessment:full.assessment,local,paye:Math.round(full.paye*k/n)-paid.paye,
+    social:p.nssf?Math.round(sum*5/100)-paid.social:0,employer:p.nssf?Math.round(sum*10/100)-paid.employer:0};
 }
 export function outstanding(line:PayLine,net:number,payments:Settlement[]){
   return net-payments.reduce((n,p)=>n+(p.allocations.find(a=>a.no===line.no)?.amount??0),0);

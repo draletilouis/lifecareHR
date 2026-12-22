@@ -57,6 +57,21 @@ Track document status separately from payment status. Suggested document states 
 - **Next** keep payroll independent of leave and attendance. Consider richer final settlements, statutory submission adapters and bank integrations. Preserve manual inputs with duplicate-source checks.
 - **Acceptance checks** include mid-month starts and exits, multiple rate changes, rounding boundaries, benefit treatment, tax thresholds, rejected runs, competing approvals, stale edits, duplicate posts, closed periods, partial payments, failed transfers, reversal, module disablement, two organisations and attempts to read another employee's payslip.
 
+## Rules confirmed on 22 December 2026
+
+The payroll review accepted the rules below as built, with one change: each employee has a pay cycle. Monthly is the default, and payroll staff can set twice a month or weekly.
+
+- **Part periods:** base pay and allowances by calendar days. Recurring deductions in full.
+- **Pay rises:** apply to the whole month they start from.
+- **Unpaid days:** reduce base pay only.
+- **Who is included:** active staff and those who left during the period. Suspended staff and contractors are left out.
+- **Overtime:** approved hours at a rate entered for each person. On-call, night and duty pay go under Additional earnings.
+- **Tax and NSSF:** all cash pay counts. Everyone is resident, in their main job and covered by NSSF until their pay profile says otherwise. Nobody has their main job elsewhere, so the second-job rule was left as it is.
+- **Local service tax:** set from pay after PAYE and taken from July to October.
+- **Approval, payslips, bank file and access:** as described in the [README](README.md).
+
+Still needed before live payroll: the sign-off and the parallel run for one past month.
+
 ## Decisions to confirm before live payroll
 
-Confirm actual pay cycles and proration policy, employee categories, overtime and on-call rules, current statutory applicability, approval substitutes, payslip release timing, bank file specification and who may access identifiable payment data. Use anonymised examples for testing.
+Confirm the local service tax bands with the hospital's own council, the file format with the bank, and who stands in for an absent approver or payment officer. Use anonymised examples for testing.

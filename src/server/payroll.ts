@@ -1,12 +1,12 @@
 import {isDeepStrictEqual} from "node:util";
-import {defaults,statutory,schedule,inputKeys,outstanding,type Policy,type Source} from "../shared/uganda.ts";
+import {cycles,defaults,spread,inputKeys,outstanding,type Cycle,type Policy,type Source} from "../shared/uganda.ts";
 import {paySources} from "../db/schema.ts";
 import {asc,desc,eq,sql} from "drizzle-orm";
 import type {Db} from "../db/client.ts";
 import {employees,payProfiles,payRuns,changeLogEntries,financeEntries,financePeriods} from "../db/schema.ts";
 import type {SessionUser} from "../shared/meta.ts";
 import {payrollAccess,canFinance} from "../shared/modules.ts";
-import {amounts,issue,journal,totals,zero,type PayLine,type Inputs,type Event} from "../shared/payroll.ts";
+import {addDays,amounts,cycleOf,issue,journal,periodName,runsLeft,span,totals,unit,zero,type PayLine,type Event,type Run} from "../shared/payroll.ts";
 import {safe,total,type Line} from "../shared/finance.ts";
 import {monthEnd} from "../shared/operations.ts";
 import {kampalaToday} from "../shared/validate.ts";
@@ -27,6 +27,15 @@ function period(v:unknown){
   const month=text(v,7);
   if(!/^20\d\d-(0[1-9]|1[0-2])$/.test(month))throw new UserError("Choose a valid payroll month.");
   return month;
+}
+function date(v:unknown,message:string){
+  if(typeof v!=="string"||!/^20\d\d-\d\d-\d\d$/.test(v)||Number.isNaN(Date.parse(v+"T00:00:00Z"))||addDays(v,0)!==v)throw new UserError(message);
+  return v;
+}
+/** Runs that already use this month's adjustments. Staff paid several times a month can still add one for a later run. */
+function locked(runs:Pick<Run,"cycle"|"month"|"status">[],cycle:Cycle,month:string,loan:boolean){
+  return runs.some(r=>r.cycle===cycle&&(r.month===month||loan&&r.month>month)&&
+    (["Pending approval","Approved"].includes(r.status)||r.status==="Posted"&&(cycle==="Monthly"||r.month>month)));
 }
 async function access(db:Db,u:SessionUser){
   await guard(db,u,"payroll");
@@ -62,7 +71,7 @@ export async function slips(db:Db,u:SessionUser){
     if(!line)return [];
     const {note,profile,revision,verified,calc,...personal}=line;
     const pay={...personal,timePay:calc?.timePay??0,unpaid:calc?.unpaid??0,loan:calc?.loan??0};
-    return [{no:r.no,month:r.month,day:r.day,pay,amounts:amounts(line)}];
+    return [{no:r.no,month:r.month,period:periodName(r),day:r.day,pay,amounts:amounts(line)}];
   });
 }
 export async function batches(db:Db,u:SessionUser){
@@ -95,13 +104,23 @@ export async function bankFile(db:Db,u:SessionUser,id:string,revision:number){
   return {rows,no:run.no};
 }
 
-function calculate(data:Awaited<ReturnType<typeof readPayroll>>,month:string,previous:PayLine[]=[]){
-  const last=monthEnd(month),first=month+"-01",monthDays=Number(last.slice(-2));
+type Books=Awaited<ReturnType<typeof readPayroll>>;
+const profileAt=(data:Books,employee:string,month:string)=>data.profiles.find(p=>p.employee===employee&&p.month<=month);
+function calculate(data:Books,run:Pick<Run,"month"|"day"|"cycle"|"start">,previous:PayLine[]=[]){
+  const {from:first,to:last}=span(run),{month}=run,dates:string[]=[];
+  for(let d=first;d<=last;d=addDays(d,1))dates.push(d);
+  const monthDays=dates.length,posted=data.runs.filter(r=>r.status==="Posted");
   return data.staff.flatMap(e=>{
     if(e.status!=="active"&&!(e.status==="terminated"&&e.end&&e.end>=first)||e.start&&e.start>last||e.end&&e.end<first)return [];
-    const p=data.profiles.find(p=>p.employee===e.id&&p.month<=month);
-    const days=(e.end&&e.end<last?Number(e.end.slice(-2)):monthDays)-(e.start&&e.start>first?Number(e.start.slice(-2)):1)+1;
-    if(days<1)throw new UserError("Check employment dates for "+e.no);
+    // A week can cross into a month where the cycle changes, so the profile at either end may place someone in it.
+    const p=[last,first].map(d=>profileAt(data,e.id,d.slice(0,7))).find(p=>cycleOf(p)===run.cycle);
+    if(!p&&(run.cycle!=="Monthly"||profileAt(data,e.id,month)))return [];
+    const service=dates.filter(d=>(!e.start||d>=e.start)&&(!e.end||d<=e.end));
+    if(!service.length)throw new UserError("Check employment dates for "+e.no);
+    // Days another posted run already paid are never paid twice.
+    const mine=posted.filter(r=>r.lines.some(l=>l.employee===e.id)),periods=mine.map(span);
+    const days=service.filter(d=>!periods.some(s=>d>=s.from&&d<=s.to)).length;
+    if(!days)return [];
     const prorate=(v=0)=>Math.round(v*days/monthDays);
     const row:PayLine={employee:e.id,no:e.no,name:e.name,department:e.department,days,monthDays,
       profile:p?.id??"",revision:p?.revision??0,base:prorate(p?.base),allowance:prorate(p?.allowance),deduction:p?.deduction??0,
@@ -112,20 +131,26 @@ function calculate(data:Awaited<ReturnType<typeof readPayroll>>,month:string,pre
       row.note=old.note;
     }
     const sources=data.sources.filter(s=>s.employee===e.id&&s.status==="Approved");
-    const time=sources.find(s=>s.kind==="Attendance"&&s.month===month);
+    const earlier=mine.filter(r=>r.month===month).map(r=>r.lines.find(l=>l.employee===e.id)!);
+    // Someone paid several times a month may have several adjustments. The oldest unpaid one goes in the next run.
+    const time=sources.filter(s=>s.kind==="Attendance"&&s.month===month&&!earlier.some(l=>l.calc?.attendance===s.reference)).at(-1);
     const attendance=time&&"hours" in time.details?time.details:null;
     const hours=attendance?.hours??0,unpaidDays=attendance?.unpaidDays||0;
     if(unpaidDays>days)throw new UserError("Unpaid days exceed service days for "+e.no);
     const unpaid=Math.round(row.base*unpaidDays/days);
     const timePay=Math.round(Math.round(hours*100)*(attendance?.rate??0)/100);
     if(time&&row.overtime)throw new UserError("Clear manual overtime for "+e.no+" before using approved attendance.");
-    const posted=data.runs.filter(r=>r.status==="Posted");
+    const k=earlier.length+1,left=e.end&&e.end<=last?0:runsLeft(run);
     const instalments=sources.flatMap(s=>{
       if(!("principal" in s.details)||s.month>month)return [];
-      const paid=posted.filter(r=>r.lines.some(l=>l.calc?.instalments.some(i=>i.id===s.id)));
-      if(paid.some(r=>r.month>=month))throw new UserError("A later payroll already recovered this loan. Review "+s.reference+".");
-      const due=schedule(s.month,s.details.principal,s.details.months)[paid.length];
-      return due&&due.month<=month?[{id:s.id,amount:due.amount}]:[];
+      const {principal,months}=s.details;
+      const paid=mine.map(r=>({month:r.month,amount:r.lines.find(l=>l.employee===e.id)!.calc?.instalments.find(i=>i.id===s.id)?.amount??0})).filter(r=>r.amount);
+      if(paid.some(r=>r.month>month))throw new UserError("A later payroll already recovered this loan. Review "+s.reference+".");
+      const before=paid.filter(r=>r.month<month),sum=(rows:typeof paid)=>rows.reduce((n,r)=>n+r.amount,0);
+      // One instalment a month, shared over the runs of that month. The last month takes the remainder.
+      const due=new Set(before.map(r=>r.month)).size>=months-1?principal-sum(before):Math.floor(principal/months);
+      const amount=Math.round(due*k/(k+left))-sum(paid.filter(r=>r.month===month));
+      return amount>0?[{id:s.id,amount}]:[];
     });
     const loan=instalments.reduce((sum,i)=>sum+i.amount,0);
     const policy=p?.policy??defaults;
@@ -135,7 +160,9 @@ function calculate(data:Awaited<ReturnType<typeof readPayroll>>,month:string,pre
     if(month.slice(-2)>="07"&&month.slice(-2)<="10"&&assessments.some(a=>a.month>month))
       throw new UserError("A later payroll has already assessed local service tax for "+e.no+".");
     const prior=assessments.at(-1)?.value;
-    const {taxable,assessment,...taxes}=statutory(wages,month,policy,prior);
+    const already=(f:(l:PayLine)=>number)=>earlier.reduce((n,l)=>n+f(l),0);
+    const {taxable,assessment,...taxes}=spread(wages,month,policy,{runs:earlier.length,wages:already(l=>l.calc?.wages??amounts(l).gross),
+      paye:already(l=>l.paye),social:already(l=>l.social),local:already(l=>l.local),employer:already(l=>l.employer)},left,prior);
     Object.assign(row,taxes);
     row.calc={policy,taxable,wages,assessment,loan,timePay,unpaid,hours,unpaidDays,instalments,attendance:time?.reference??"",
       rules:month>="2026-07"?"UG 2026/27":"UG pre-July 2026"};
@@ -160,8 +187,6 @@ export async function updatePayroll(db:Db,u:SessionUser,input:Input){
   const data=paying?null:await readPayroll(db,u);
   if(data&&(action==="Loan"||action==="Attendance")){
     const month=period(input.month);
-    if(data.runs.some(r=>r.month>=month&&(r.month===month||action==="Loan")&&["Pending approval","Approved","Posted"].includes(r.status)))
-      throw new UserError("This period is under review or posted. Use an open period.");
     const rows=action==="Loan"?[input]:input.rows;
     if(!Array.isArray(rows)||!rows.length||rows.length>1000)throw new UserError("Provide up to 1,000 rows.");
     const seen=new Set();
@@ -171,8 +196,12 @@ export async function updatePayroll(db:Db,u:SessionUser,input:Input){
       const reference=text(row?.reference,64).toUpperCase();
       if(!e||seen.has(e.id))throw new UserError("Check employee numbers and duplicate rows.");
       seen.add(e.id);
-      if(data.sources.some(s=>s.status!=="Rejected"&&s.kind===action&&(action==="Loan"?s.reference===reference:s.employee===e.id&&s.month===month)))
-        throw new UserError("This loan reference or monthly attendance record already exists.");
+      const cycle=cycleOf(profileAt(data,e.id,month));
+      if(locked(data.runs,cycle,month,action==="Loan"))throw new UserError("This period is under review or posted. Use an open period.");
+      const same=data.sources.filter(s=>s.status!=="Rejected"&&s.kind===action&&(action==="Loan"?s.reference===reference:s.employee===e.id&&s.month===month));
+      const used=(s:typeof same[number])=>data.runs.some(r=>r.status==="Posted"&&r.month===month&&r.lines.some(l=>l.employee===e.id&&l.calc?.attendance===s.reference));
+      if(same.some(s=>action==="Loan"||cycle==="Monthly"||s.reference===reference))throw new UserError("This loan reference or monthly attendance record already exists.");
+      if(same.some(s=>!used(s)))throw new UserError("An adjustment for "+e.no+" is still waiting for its pay run. Post that run first.");
       let details:Source;
       if(action==="Loan"){
         const principal=money(row.principal),months=money(row.months);
@@ -194,7 +223,7 @@ export async function updatePayroll(db:Db,u:SessionUser,input:Input){
   if(data&&(action==="Accept source"||action==="Reject source")){
     const s=data.sources.find(s=>s.id===input.source&&s.status==="Pending");
     if(!s||s.actor===u.id)throw new UserError("An independent reviewer must decide a pending request.");
-    if(action==="Accept source"&&data.runs.some(r=>r.month>=s.month&&(s.kind==="Loan"||s.month===r.month)&&["Pending approval","Approved","Posted"].includes(r.status)))
+    if(action==="Accept source"&&locked(data.runs,cycleOf(profileAt(data,s.employee,s.month)),s.month,s.kind==="Loan"))
       throw new UserError("Return affected payroll to draft first.");
     await db.update(paySources).set({status:action==="Accept source"?"Approved":"Rejected",reviewer:u.id,updatedAt:new Date()}).where(eq(paySources.id,s.id));
     return audit(s.id,s.reference);
@@ -202,11 +231,12 @@ export async function updatePayroll(db:Db,u:SessionUser,input:Input){
   if(action==="Profile"&&data){
     const employee=data.staff.find(e=>e.id===input.employee);
     if(!employee)throw new UserError("Unknown employee.");
-    const month=period(input.month),base=money(input.base);
-    if(!base)throw new UserError("Enter monthly base pay.");
+    const month=period(input.month),base=money(input.base),cycle=(input.cycle??"Monthly") as Cycle;
+    if(!Object.hasOwn(cycles,cycle))throw new UserError("Choose a pay cycle.");
+    if(!base)throw new UserError("Enter the base pay for each "+unit[cycle]+".");
     const current=data.profiles.find(p=>p.employee===employee.id&&p.month===month);
     if((current?.revision??null)!==(input.revision??null))throw new UserError("Profile changed. Refresh before editing.",409);
-    const policy:Policy={tax:(input.tax??defaults.tax) as Policy["tax"],lst:(input.lst??defaults.lst) as Policy["lst"],nssf:input.nssf!=="Exempt"};
+    const policy:Policy={tax:(input.tax??defaults.tax) as Policy["tax"],lst:(input.lst??defaults.lst) as Policy["lst"],nssf:input.nssf!=="Exempt",...cycle==="Monthly"?{}:{cycle}};
     if(!["Resident","Nonresident","Secondary"].includes(policy.tax)||!["Net","Gross","Exempt"].includes(policy.lst))throw new UserError("Check statutory settings.");
     if(input.assessment){
       const a=money(input.assessment);
@@ -219,14 +249,23 @@ export async function updatePayroll(db:Db,u:SessionUser,input:Input){
     return audit(record.id,employee.no);
   }
   if(action==="Create"&&data){
-    const month=period(input.month),day=text(input.day,10);
-    if(!day.startsWith(month+"-")||!/^\d{4}-\d\d-\d\d$/.test(day)||day<month+"-01"||day>monthEnd(month))
-      throw new UserError("Choose a pay date within the month.");
-    const prior=data.runs.filter(r=>r.month===month);
-    if(prior.some(r=>!["Cancelled","Reversed"].includes(r.status)))throw new UserError("This month already has a run.",409);
-    const lines=calculate(data,month);
-    if(!lines.length)throw new UserError("No eligible employees.");
-    const [run]=await db.insert(payRuns).values({month,day,no:"PAY-"+month+(prior.length?"-"+(prior.length+1):""),
+    const day=date(input.day,"Choose a pay date within the month."),cycle=(input.cycle??"Monthly") as Cycle;
+    if(!Object.hasOwn(cycles,cycle))throw new UserError("Choose a pay cycle.");
+    // A weekly run belongs to the month it is paid in, because PAYE is due on pay in the month of payment.
+    const month=period(cycle==="Weekly"?day.slice(0,7):input.month);
+    if(!day.startsWith(month+"-"))throw new UserError("Choose a pay date within the month.");
+    const start=cycle==="Monthly"?"":cycle==="Twice"?month+(input.half==="2"?"-16":"-01"):date(input.start,"Choose the first day of the week.");
+    const timing={month,day,cycle,start},{from,to}=span(timing);
+    if(cycle!=="Monthly"&&(day<from||cycle==="Weekly"&&day>addDays(to,7)))
+      throw new UserError(cycle==="Weekly"?"Choose a pay date from the first day of the week to seven days after it ends.":"Choose a pay date after the period starts.");
+    const same=data.runs.filter(r=>r.cycle===cycle),live=same.filter(r=>!["Cancelled","Reversed"].includes(r.status));
+    if(live.some(r=>span(r).from<=to&&span(r).to>=from))
+      throw new UserError(cycle==="Monthly"?"This month already has a run.":"These days already have a run on this pay cycle.",409);
+    const prior=same.filter(r=>cycle==="Monthly"?r.month===month:r.start===start);
+    const lines=calculate(data,timing);
+    if(!lines.length)throw new UserError(cycle==="Monthly"?"No eligible employees.":"No eligible employees are on this pay cycle. Set it in Employee pay.");
+    const no="PAY-"+(cycle==="Weekly"?"W-"+start:month+(cycle==="Twice"?start.endsWith("-01")?"-H1":"-H2":""));
+    const [run]=await db.insert(payRuns).values({...timing,no:no+(prior.length?"-"+(prior.length+1):""),
       lines,status:"Draft",history:[event()]}).returning();
     return audit(run.id,run.no);
   }
@@ -242,7 +281,7 @@ export async function updatePayroll(db:Db,u:SessionUser,input:Input){
     }));
   };
   const fresh=()=>{
-    const next=calculate(data!,r.month,r.lines);
+    const next=calculate(data!,r,r.lines);
     if(!isDeepStrictEqual(next,r.lines))
       throw new UserError("Employee or pay details changed. Return to draft and recalculate.",409);
   };
@@ -266,7 +305,7 @@ export async function updatePayroll(db:Db,u:SessionUser,input:Input){
       line.note=row.note?text(row.note):"";
       line.verified=true;
     }
-    const revised=calculate(data!,r.month,r.lines);
+    const revised=calculate(data!,r,r.lines);
     for(const l of revised)if(seen.has(l.no)&&l.profile&&r.lines.some(old=>old.no===l.no&&old.profile===l.profile&&old.revision===l.revision))l.verified=true;
     r.lines=revised;
     note=seen.size+" inputs reviewed";
@@ -274,13 +313,15 @@ export async function updatePayroll(db:Db,u:SessionUser,input:Input){
     fresh();
     for(const l of r.lines)if(l.profile)l.verified=true;
   }else if(action==="Recalculate"&&draft){
-    r.lines=calculate(data!,r.month,r.lines);
+    r.lines=calculate(data!,r,r.lines);
     if(!r.lines.length)throw new UserError("No eligible employees.");
   }else if(action==="Cancel"&&draft){
     note=text(input.note);r.status="Cancelled";
   }else if(action==="Submit"&&draft){
     fresh();
-    if(data!.sources.some(s=>s.status==="Pending"&&(s.month===r.month||s.kind==="Loan"&&s.month<r.month)))throw new UserError("Resolve pending attendance and loans before submitting.");
+    const open=data!.runs.find(o=>o.id!==r.id&&o.cycle===r.cycle&&r.cycle!=="Monthly"&&["Draft","Pending approval","Approved"].includes(o.status)&&span(o).from<span(r).from);
+    if(open)throw new UserError("Post or cancel the earlier run "+open.no+" first, so the month's tax is counted in order.");
+    if(data!.sources.some(s=>s.status==="Pending"&&r.lines.some(l=>l.employee===s.employee)&&(s.month===r.month||s.kind==="Loan"&&s.month<r.month)))throw new UserError("Resolve pending attendance and loans before submitting.");
     if(r.lines.some(issue))throw new UserError("Resolve all employee exceptions before submission.");
     safe(totals(r.lines).cost*1000);
     r.bank=await bankSnapshot();
@@ -288,7 +329,7 @@ export async function updatePayroll(db:Db,u:SessionUser,input:Input){
   }else if((action==="Return"||action==="Approve")&&(pending||action==="Return"&&r.status==="Approved")){
     if(r.history.some(e=>e.actor===u.id&&!["Approve","Return"].includes(e.action))||
        data!.sources.some(s=>s.actor===u.id&&s.status==="Approved"&&r.lines.some(l=>l.employee===s.employee&&
-         (s.kind==="Attendance"?s.month===r.month:l.calc?.instalments.some(i=>i.id===s.id))))||
+         (s.kind==="Attendance"?s.month===r.month&&(r.cycle==="Monthly"||l.calc?.attendance===s.reference):l.calc?.instalments.some(i=>i.id===s.id))))||
        data!.profiles.some(p=>p.actor===u.id&&r.lines.some(l=>l.profile===p.id)))throw new UserError("A different officer must review this payroll.",403);
     if(action==="Return"){note=text(input.note);r.status="Draft";}
     else{
@@ -324,7 +365,8 @@ export async function updatePayroll(db:Db,u:SessionUser,input:Input){
     r.settlements.push({day:today,ref:note,journal,allocations});
     if(r.lines.every(l=>!outstanding(l,amounts(l).net,r.settlements)))r.payment=journal;
   }else if(action==="Reverse"&&!r.settlements.length&&r.status==="Posted"&&(!r.payment||r.payment==="No net payment")){
-    if(data!.runs.some(other=>other.status==="Posted"&&other.month>r.month))throw new UserError("Reverse later posted runs first to preserve loan and tax history.");
+    const at=(o:{history:Event[]})=>o.history.filter(e=>e.action==="Post").at(-1)?.at??"";
+    if(data!.runs.some(o=>o.status==="Posted"&&(o.month>r.month||o.month===r.month&&at(o)>at(r))&&o.lines.some(l=>r.lines.some(m=>m.employee===l.employee))))throw new UserError("Reverse later posted runs first to preserve loan and tax history.");
     note=text(input.note);
     if(r.journal){
       if(!u.modules.includes("finance"))throw new UserError("Enable Finance before reversing.");

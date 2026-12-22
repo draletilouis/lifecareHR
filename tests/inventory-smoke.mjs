@@ -22,8 +22,8 @@ const checkWidth=async(name)=>{
   }
 };
 try {
-  await page.goto("/signin",{timeout:60000,waitUntil:"domcontentloaded"});
-  await page.locator('input[type="email"]').fill("daniel@example.test");
+  await page.goto("/signin",{timeout:60000,waitUntil:"networkidle"});
+  await page.locator('input[type="email"]').pressSequentially("daniel@example.test");
   await page.locator('input[type="password"]').fill("Lifecare-demo-2026");
   await button("Sign in").click();
   await button("Operations").click();
@@ -41,6 +41,7 @@ try {
   await page.getByRole("cell",{name:"Expired only"}).waitFor();
   assert.equal(await page.getByLabel("Status filter").inputValue(),"unusable");
   await button("Surgical masks").click();
+  await page.getByText("0 BOX available",{exact:true}).waitFor();
   await button("New journal").click();
   await page.getByLabel("Journal type").selectOption("Issue");
   await page.getByText(/Short by 1 BOX/).waitFor();

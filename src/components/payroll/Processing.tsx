@@ -3,8 +3,8 @@ import {useState} from "react";
 import Papa from "papaparse";
 import {useMutation} from "@tanstack/react-query";
 import {request} from "@/lib/api";
-import {schedule,addMonths,defaults} from "@/shared/uganda";
-import {type Profile,type PayLine,amounts} from "@/shared/payroll";
+import {schedule,addMonths,cycles,defaults,type Cycle} from "@/shared/uganda";
+import {type Profile,type PayLine,type Run,addDays,amounts,cycleOf,span,unit} from "@/shared/payroll";
 import {kampalaToday} from "@/shared/validate";
 import type {readPayroll,batches} from "@/server/payroll";
 import {Grid,formValues,download,num,badge} from "../inventory/common";
@@ -13,6 +13,44 @@ import {Grid,formValues,download,num,badge} from "../inventory/common";
 type Body=Record<string,unknown>;
 type Data=Awaited<ReturnType<typeof readPayroll>>;
 type Batch=Awaited<ReturnType<typeof batches>>[number];
+
+/** The amounts are for one pay period, so changing the cycle clears them rather than paying a month's amount every week. */
+export function PayTerms({profile,prepare}:{profile?:Profile;prepare:boolean}){
+  const saved=cycleOf(profile),[cycle,choose]=useState<Cycle>(saved),same=cycle===saved;
+  return <fieldset disabled={!prepare}><legend>Pay for each {unit[cycle]} · UGX</legend>
+    <label>Pay cycle<select name="cycle" value={cycle} onChange={e=>choose(e.target.value as Cycle)}>
+      {Object.entries(cycles).map(([v,caption])=><option key={v} value={v}>{caption}</option>)}</select></label>
+    <label>Base pay each {unit[cycle]}<input key={"base"+cycle} name="base" type="number" required min="1" defaultValue={same?profile?.base:undefined}/></label>
+    <label>Allowances each {unit[cycle]}<input key={"allowance"+cycle} name="allowance" type="number" required min="0" defaultValue={same?profile?.allowance??0:undefined}/></label>
+    <label>Recurring deductions each {unit[cycle]}<input key={"deduction"+cycle} name="deduction" type="number" required min="0" defaultValue={same?profile?.deduction??0:undefined}/></label>
+    {!same&&<p role="status">Enter the amounts for one {unit[cycle]}. The earlier amounts were cleared.</p>}
+  </fieldset>;
+}
+
+export function NewRun({runs,today,cancel,create}:{runs:Data["runs"];today:string;cancel:()=>void;create:(b:Body)=>void}){
+  const month=today.slice(0,7),live=(c:Cycle)=>runs.filter((r:Run)=>r.cycle===c&&!["Cancelled","Reversed"].includes(r.status));
+  const monday=addDays(today,-(new Date(today+"T00:00:00Z").getUTCDay()+6)%7);
+  const last=live("Weekly").map(r=>span(r).to).sort().at(-1);
+  const [cycle,choose]=useState<Cycle>("Monthly"),[period,setPeriod]=useState(month);
+  const [half,setHalf]=useState(Number(today.slice(-2))>15?"2":"1"),[start,setStart]=useState(last?addDays(last,1):monday);
+  const first=cycle==="Weekly"?start:period+(cycle==="Twice"&&half==="2"?"-16":"-01");
+  const {from,to}=span({cycle,month:period,start:first,day:""});
+  const day=cycle==="Monthly"?period===month?today:first:to;
+  return <form onSubmit={e=>{e.preventDefault();create(formValues(e.currentTarget));}}>
+    <div className="iv-bar"><h2>New pay run</h2><button type="button" onClick={cancel}>Cancel</button><button className="iv-primary">Create draft</button></div>
+    <fieldset><legend>General</legend>
+      <label>Pay cycle<select name="cycle" value={cycle} onChange={e=>choose(e.target.value as Cycle)}>
+        {Object.entries(cycles).map(([v,caption])=><option key={v} value={v}>{caption}</option>)}</select></label>
+      {cycle==="Weekly"?<label>First day of the week<input name="start" type="date" required value={start} onChange={e=>{if(e.target.value)setStart(e.target.value);}}/></label>:
+        <label>Payroll month<input name="month" type="month" required value={period} onChange={e=>{if(e.target.value)setPeriod(e.target.value);}}/></label>}
+      {cycle==="Twice"&&<label>Half<select name="half" value={half} onChange={e=>setHalf(e.target.value)}>
+        <option value="1">First half · 1st to 15th</option><option value="2">Second half · 16th to month end</option></select></label>}
+      <label>Pay date<input name="day" type="date" required key={cycle+first} defaultValue={day}/></label></fieldset>
+    <p>Pays for {from} to {to}. Only staff on this pay cycle are included. Suspended staff are excluded.</p>
+    <p>Base pay and allowances use calendar days for part periods. Recurring deductions apply in full.</p>
+    <p>PAYE, NSSF and local service tax are automatic{cycle==="Monthly"?"":". They are worked out on the whole month’s pay and spread over the runs paid in that month"}. Check statutory settings and adjustments before submitting.</p>
+  </form>;
+}
 
 export function Statutory({profile,prepare}:{profile?:Profile;prepare:boolean}){
   const policy=profile?.policy??defaults;
@@ -30,7 +68,7 @@ export function Statutory({profile,prepare}:{profile?:Profile;prepare:boolean}){
 
 export function Calculations({lines}:{lines:PayLine[]}){
   return <details><summary>Uganda deductions and adjustments</summary>
-    <p>PAYE uses the pay month and taxable wages after LST. NSSF uses gross wages. LST is collected in four instalments from July to October. Check each employee’s coverage and any council assessment in Employee pay.</p>
+    <p>PAYE uses the pay month and taxable wages after LST. NSSF uses gross wages. LST is collected in four instalments from July to October. When staff are paid more than once a month, each run brings the month’s deductions up to date, so PAYE can be lower or negative in a later run. Check each employee’s coverage and any council assessment in Employee pay.</p>
     <Grid name="Calculation details" head={["Employee","PAYE basis","Schedule","Unpaid days","Unpaid amount","OT hours","Attendance pay","Gross","Annual LST","LST","Taxable","PAYE","Employee NSSF","Employer NSSF","Loans","Net pay"]}
       rows={lines.map(l=>{const c=l.calc;return [l.name,c?.policy.tax??"Manual",c?.rules??"Legacy",c?.unpaidDays??0,num(c?.unpaid??0),c?.hours??0,
         num(c?.timePay??0),num(amounts(l).gross),num(c?.assessment??0),num(l.local),c?num(c.taxable):"—",num(l.paye),num(l.social),num(l.employer),num(c?.loan??0),num(amounts(l).net)];})}/>
@@ -49,13 +87,14 @@ export function Sources({data,loan,prepare,save,reset}:{reset:()=>void;data:Data
   const decision=(s:typeof sources[number])=>s.status!=="Pending"||prepare?badge(s.status):
     <><button className="iv-link" onClick={()=>void save("Accept source",{source:s.id})}>Approve</button> · <button className="iv-link" onClick={()=>void save("Reject source",{source:s.id})}>Reject</button></>;
   if(picked&&"principal" in picked.details){
-    const {principal,months}=picked.details,paid=posted(picked.id);
+    const {principal,months}=picked.details,paid=[...new Map(posted(picked.id).map(r=>[r.month,[] as string[]]))];
+    for(const [month,nos] of paid)nos.push(...posted(picked.id).filter(r=>r.month===month).map(r=>r.no));
     let balance=principal;
     return <><button className="iv-link" onClick={()=>choose("")}>Back to loans</button>
       <h2>{name(picked.employee)} · {picked.reference}</h2>
       <p>Principal UGX {num(principal)} · {months} months · {picked.status}</p>
       <Grid name="Loan schedule" head={["Due","Instalment","Scheduled balance","Recovered in"]} rows={schedule(picked.month,principal,months).map((p,i)=>{
-        balance-=p.amount;return [p.month,num(p.amount),num(balance),paid[i]?.no??"—"];
+        balance-=p.amount;return [p.month,num(p.amount),num(balance),paid[i]?.[1].join(", ")??"—"];
       })}/></>;
   }
   return <>
@@ -63,7 +102,7 @@ export function Sources({data,loan,prepare,save,reset}:{reset:()=>void;data:Data
       {prepare&&<button className="iv-primary" onClick={()=>{reset();edit(!editing);setFile([]);warn("");}}>{editing?"Cancel":loan?"New loan":"Add adjustment"}</button>}
       {prepare&&!loan&&<button onClick={()=>download("attendance",[header,...data.staff.filter(e=>e.status==="active").map(e=>[e.no,"",0,0,0])])}>CSV template</button>}
     </div>
-    <p>{loan?"Schedule principal repayments for existing loans recorded in account 1450. Only posted payroll reduces the balance.":"Enter payroll adjustments separately for each employee and month. Approved hours replace manual overtime. Unpaid days reduce base pay at the calendar-day rate."} Recalculate open drafts after approval.</p>
+    <p>{loan?"Schedule principal repayments for existing loans recorded in account 1450. Only posted payroll reduces the balance.":"Enter payroll adjustments separately for each employee and month. Staff paid more than once a month can have one waiting at a time, and it goes in their next run. Approved hours replace manual overtime. Unpaid days reduce base pay at the calendar-day rate."} Recalculate open drafts after approval.</p>
     {editing&&<form onSubmit={async e=>{
       e.preventDefault();const f=formValues(e.currentTarget);
       await save(type,loan?{...f,month}:{month,rows:upload.length?upload:[f]});

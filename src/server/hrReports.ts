@@ -3,6 +3,7 @@ import type { Db } from "../db/client.ts";
 import { employees, expenseClaims, payRuns, requisitions, timeEntries } from "../db/schema.ts";
 import type { SessionUser } from "../shared/meta.ts";
 import { canLifecycle, canPerform, canRecruit, payrollAccess } from "../shared/modules.ts";
+import { periodName } from "../shared/payroll.ts";
 import type { Cell, ReportTable } from "../shared/reports.ts";
 import { balance, sections, types } from "../shared/time.ts";
 import { kampalaToday } from "../shared/validate.ts";
@@ -31,7 +32,7 @@ export async function pendingApprovals(db: Db, user: SessionUser): Promise<Pick<
     if (has(sections[t.kind])) rows.push([waiting(t.updatedAt), sections[t.kind] === "leave" ? "Leave" : t.kind === "Correction" ? "Attendance" : "Roster", t.kind + " " + t.day + (t.details.label ? " · " + t.details.label : ""), name(t.employee), t.status === "Requested" ? "The colleague asked to swap" : t.status === "Department" ? "Head of department" : "HR"]);
   if (has("supplies")) for (const r of await db.select().from(requisitions).where(eq(requisitions.status, "Submitted"))) rows.push([waiting(r.updatedAt), "Department supplies", r.no, r.requestedBy, "Head of department"]);
   if (has("expenses") && reviewsClaims(user)) for (const c of await db.select().from(expenseClaims).where(eq(expenseClaims.status, "Submitted"))) rows.push([waiting(c.updatedAt), "Expense claims", c.no, c.claimantName, "Finance"]);
-  if (payrollAccess(user)) for (const r of await db.select().from(payRuns).where(and(eq(payRuns.status, "Pending approval")))) rows.push([waiting(r.updatedAt), "Payroll", r.no, r.month, "Payroll reviewer"]);
+  if (payrollAccess(user)) for (const r of await db.select().from(payRuns).where(and(eq(payRuns.status, "Pending approval")))) rows.push([waiting(r.updatedAt), "Payroll", r.no, periodName(r), "Payroll reviewer"]);
   if (canPerform(user)) for (const r of (await readPerformance(db, user)).reviews) if (["Manager review", "HR check"].includes(r.status)) rows.push([waiting(r.updatedAt), "Performance", "Review", r.person, r.status === "HR check" ? "HR" : "Manager"]);
   if (canLifecycle(user)) for (const c of (await readLifecycle(db, user)).cases) if (c.status === "Requested") rows.push([waiting(c.updatedAt), "Joining & leaving", c.no, c.person, "HR"]);
   if (canRecruit(user)) {

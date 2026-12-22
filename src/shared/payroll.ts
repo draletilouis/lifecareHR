@@ -1,6 +1,33 @@
 import type {payProfiles,payRuns} from "../db/schema.ts";
+import {cycles,type Cycle} from "./uganda.ts";
+import {monthEnd} from "./operations.ts";
 export type Run=Omit<typeof payRuns.$inferSelect,"bank">;
 export type Profile=typeof payProfiles.$inferSelect;
+type Timing=Pick<Run,"month"|"day"|"cycle"|"start">;
+export const cycleOf=(p?:Pick<Profile,"policy">):Cycle=>p?.policy?.cycle??"Monthly";
+export const unit={Monthly:"month",Twice:"half month",Weekly:"week"} as const;
+export function addDays(day:string,n:number){
+  return new Date(Date.parse(day+"T00:00:00Z")+n*86400000).toISOString().slice(0,10);
+}
+/** The days a run pays for. */
+export function span(r:Timing){
+  if(r.cycle==="Weekly")return {from:r.start,to:addDays(r.start,6)};
+  if(r.cycle==="Twice"&&r.start.endsWith("-01"))return {from:r.start,to:r.month+"-15"};
+  return {from:r.cycle==="Twice"?r.start:r.month+"-01",to:monthEnd(r.month)};
+}
+/** Runs of the same cycle still expected in the tax month after this one. Weekly runs fall in the month they are paid. */
+export function runsLeft(r:Timing){
+  if(r.cycle==="Twice")return r.start.endsWith("-01")?1:0;
+  let n=0;
+  if(r.cycle==="Weekly")while(addDays(r.day,7*(n+1))<=monthEnd(r.month))n++;
+  return n;
+}
+export function periodName(r:Timing){
+  if(r.cycle==="Monthly")return r.month;
+  const {from,to}=span(r);
+  return from+" to "+to;
+}
+export const cycleName=(r:{cycle:Cycle})=>cycles[r.cycle];
 export type Event={action:string;actor:string;name:string;at:string;note:string};
 export const components={extra:"Additional earnings",overtime:"Overtime",paye:"PAYE",social:"Employee NSSF",local:"Local service tax",other:"Other deductions",employer:"Employer NSSF"};
 export type Inputs=Record<keyof typeof components,number>;

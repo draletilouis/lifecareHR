@@ -22,7 +22,7 @@ export async function GET(req:Request){
     draw(u.tenantName,780,true,false,17);
     draw("Confidential payslip   /   "+no+"   /   "+slip.day,748,true);
     draw(p.no+"   "+p.name,714,true);
-    draw(p.department+"   /   "+p.days+" of "+p.monthDays+" calendar days",692);
+    draw(p.department+"   /   "+slip.period+"   /   "+p.days+" of "+p.monthDays+" calendar days",692);
     let y=650;
     function row(label:string,n:number,strong=false){
       draw(label,y,strong);draw(n.toLocaleString("en-GB"),y,strong,true);y-=25;
