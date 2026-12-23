@@ -1,4 +1,5 @@
 import "server-only";
+import { clock } from "../server/jobClock.ts";
 import path from "node:path";
 import { mkdirSync } from "node:fs";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
@@ -48,6 +49,11 @@ async function open(): Promise<Db> {
 const g = globalThis as unknown as { __lifecareDb?: Promise<Db> };
 
 export function getDb(): Promise<Db> {
+  clock.wake();
+  return getBackgroundDb();
+}
+
+export function getBackgroundDb(): Promise<Db> {
   g.__lifecareDb ??= open().catch((e) => {
     g.__lifecareDb = undefined;
     throw e;
@@ -57,5 +63,6 @@ export function getDb(): Promise<Db> {
 
 /** Runs fn in a transaction limited to one tenant's rows. All tenant data access goes through here. */
 export async function withTenant<T>(tenantId: string, fn: (tx: Db) => Promise<T>): Promise<T> {
-  return inTenant(await getDb(), tenantId, fn);
+  try { return await inTenant(await getDb(), tenantId, fn); }
+  finally { clock.wake(); }
 }

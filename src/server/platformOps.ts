@@ -21,7 +21,7 @@ const setState = (db: Db, key: string, value: unknown) => db.insert(platformStat
 const getState = async (db: Db, key: string) => (await db.select().from(platformState).where(eq(platformState.key, key)))[0];
 
 // ---------- Service health ----------
-export const heartbeat = (db: Db) => setState(db, JOBS, "ran");
+export const heartbeat = (db: Db, idle = false) => setState(db, JOBS, idle ? "idle" : "ran");
 
 /** Keeps what kind of fault happened and where. The message stays in the server log, because it can quote someone's data. */
 export async function recordFault(db: Db, e: unknown, area: string) {
@@ -38,7 +38,7 @@ async function health(db: Db) {
   const latency = Math.round(performance.now() - start), beat = await getState(db, JOBS);
   const raw = await db.execute(sql`select count(*)::int as n, max(created_at)::text as at from drizzle.__drizzle_migrations`) as unknown as { rows: { n: number; at: string }[] };
   const errors = await db.select().from(platformErrors).orderBy(desc(platformErrors.lastAt)).limit(50);
-  return { latency, jobs: beat?.updatedAt ?? null, migrations: raw.rows[0].n, latest: raw.rows[0].at ? new Date(Number(raw.rows[0].at)) : null, errors,
+  return { latency, jobsIdle: beat?.value === "idle", jobs: beat?.updatedAt ?? null, migrations: raw.rows[0].n, latest: raw.rows[0].at ? new Date(Number(raw.rows[0].at)) : null, errors,
     mail: !!process.env.MAIL_API_KEY && !!process.env.MAIL_FROM, billing: !!process.env.BILLING_WEBHOOK_SECRET };
 }
 
